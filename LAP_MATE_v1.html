@@ -8,7 +8,7 @@
 @media(max-width:480px){:root{--rail:56px}.rail{padding:12px 8px}.header-end [data-action=backup]{display:none}.data-table{min-width:410px}.data-table th span{white-space:nowrap}.data-wrap{scrollbar-width:thin}.work{padding:20px 12px}.plot-side .result-table{table-layout:auto}.plot-grid figure{min-width:0}.header-end .quiet{padding:4px}}
 
 .check-body{flex:1;min-width:0}.verify-hint{margin-top:8px}.verify-hint summary{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;font-weight:500;cursor:pointer;list-style:none;padding:2px 0}.verify-hint summary::-webkit-details-marker{display:none}.verify-hint summary:after{content:'+';font-size:16px;line-height:16px}.verify-hint[open] summary:after{content:'−'}.verify-hint summary:hover{color:var(--ink)}.verify-prompt{margin-top:8px;border-left:2px solid var(--line);padding:4px 0 4px 12px}.verify-question{font-size:14px;line-height:22px;font-weight:600}.verify-prompt ul{padding-left:18px;margin:8px 0 0;color:var(--muted);font-size:13px;line-height:20px}.verify-prompt li+li{margin-top:4px}
-.pipe-panel{margin:0 0 20px;border:1px solid var(--line);border-radius:6px;padding:14px 16px 12px}.pipe-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}.pipe-head h2{margin:0}.pipe-drawing{max-width:960px;margin:6px auto 0;overflow-x:auto}.pipe-drawing svg{width:100%;height:auto;display:block;min-width:540px;font-family:inherit}.pipe-legend{display:flex;align-items:center;gap:18px;flex-wrap:wrap;font-size:12px;margin-top:6px}.pipe-legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px}.pipe-legend .note{margin-left:auto}@media(max-width:580px){.pipe-panel{padding:12px}.pipe-head{align-items:flex-start;flex-direction:column;gap:2px}.pipe-legend{gap:8px 12px}.pipe-legend .note{margin-left:0}.pipe-drawing{margin-top:6px}}</style></head><body>
+.pipe-panel{margin:0 0 20px;border:1px solid var(--line);border-radius:6px;padding:14px 16px 12px}.pipe-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}.pipe-head h2{margin:0}#pipe-canvas{display:block;width:100%;height:330px;margin-top:6px;cursor:grab;touch-action:none}#pipe-canvas:active{cursor:grabbing}#pipe-canvas:focus-visible{outline:2px solid #0057FF}.pipe-tools{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:wrap}.pipe-tools .note{margin-right:auto}.pipe-legend{display:flex;align-items:center;gap:18px;flex-wrap:wrap;font-size:12px;margin-top:6px}.pipe-legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px}.pipe-legend .note{margin-left:auto}@media(max-width:580px){.pipe-panel{padding:12px}.pipe-head{align-items:flex-start;flex-direction:column;gap:2px}.pipe-legend{gap:8px 12px}.pipe-legend .note{margin-left:0}#pipe-canvas{height:260px}}</style></head><body>
 <header class="header"><button class="brand" id="home-btn" aria-label="내 실험으로 돌아가기">LAP MATE</button><div class="title-trail" id="trail">내 실험</div><div class="header-end" id="header-end"></div></header>
 <aside class="rail" id="rail" hidden></aside><main id="main" class="home"></main>
 <dialog class="dialog" id="dialog"></dialog><div class="toast" id="toast" role="status" hidden></div><input id="import-file" type="file" accept=".json,application/json" hidden>
@@ -270,42 +270,66 @@ function renderSim(){
  E('workspace').innerHTML=header('시뮬레이터',action('실험값으로 복원','sim-reset'))+groupTabs()+'<div class="chart-controls"><label>흐름 <select id="sim-mode">'+Object.keys(MW).map(k=>option(MW[k],k,simMode)).join('')+'</select></label><span class="note">실험 조건 기준 · 원자료와 별도</span></div><div class="sim-fields">'+[['hi','온수 입구','°C'],['ci','냉수 입구','°C'],['vh','온수 유량','L/min'],['vc','냉수 유량','L/min'],['U','고정 U','W/(m²·K)']].map(([k,l,u])=>'<label>'+l+' <input class="number" data-sim="'+k+'" type="number" step="any" value="'+val(s[k]===''?'':valid(N(s[k]))?Number(N(s[k]).toPrecision(k==='hi'||k==='ci'?4:3)):s[k])+'"> <span class="unit">'+u+'</span></label>').join('')+'</div><p class="note">실험 추정 U와 일정 물성값을 고정하는 ε–NTU 모델. 변수 변경은 원자료에 반영되지 않습니다.</p><div class="sim-output" id="sim-output"></div>';
  updateSim();
 }
+/* 3D double-pipe view, ported from the Thermo Lab simulator in index1.html. */
+const pipe={yaw:-.28,pitch:.28,zoom:1,paused:matchMedia('(prefers-reduced-motion: reduce)').matches,phase:0,drag:null,last:0,running:false,view:null};
+const clampView=(v,min,max)=>Math.max(min,Math.min(max,v));
 function pipeDiagram(pred,key){
- const counter=key==='counter',hot='#CF5C28',cold='#0057FF',ink='#42464D';
- const temp=k=>{const x=pred?pred[k]:['hi','ci'].includes(k)?N(simState[k]):NaN;return valid(x)?fmtTemp(x)+' °C':'—'};
  const flow=k=>{const x=N(simState[k]);return valid(x)&&x>0?sig(x)+' L/min':'—'};
- const label=(x,y,name,t,id)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" font-size="12" fill="'+ink+'">'+name+'</text><text id="'+id+'" x="'+x+'" y="'+(y+20)+'" text-anchor="middle" font-weight="700" font-size="17" fill="#202124">'+esc(t)+'</text>';
- const arrow=(x1,y1,x2,y2,kind,id='')=>'<path '+(id?'id="'+id+'" ':'')+'d="M'+x1+' '+y1+' L'+x2+' '+y2+'" stroke="'+(kind==='hot'?hot:cold)+'" stroke-width="2.4" fill="none" marker-end="url(#pipe-'+kind+'-arrow)"/>';
- const port=(x,inlet)=>'<path d="M'+(x-18)+' 90 V57 H'+(x+18)+' V90" fill="#E6EEFC" stroke="'+ink+'" stroke-width="1.4"/><rect x="'+(x-23)+'" y="53" width="46" height="5" fill="#fff" stroke="'+ink+'" stroke-width="1.3"/>'+arrow(x,inlet?64:102,x,inlet?102:64,'cold');
- let coldArrows='';
- for(const x of [290,430,570])for(const y of [104,169])coldArrows+=arrow(counter?x+35:x-35,y,counter?x-35:x+35,y,'cold',x===430&&y===104?'pipe-cold-direction':'');
- let hotArrows='';for(const x of [145,335,525,715])hotArrows+=arrow(x-35,136,x+35,136,'hot');
- const svg='<svg id="pipe-diagram" data-flow-direction="'+key+'" viewBox="0 0 860 246" role="img" aria-label="'+MW[key]+' 이중관식 열교환기 단면도" xmlns="http://www.w3.org/2000/svg"><defs><marker id="pipe-hot-arrow" markerWidth="7" markerHeight="7" refX="5.7" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="none" stroke="'+hot+'" stroke-width="1.2"/></marker><marker id="pipe-cold-arrow" markerWidth="7" markerHeight="7" refX="5.7" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="none" stroke="'+cold+'" stroke-width="1.2"/></marker></defs>'+
- '<rect x="180" y="90" width="500" height="92" rx="2" fill="#E6EEFC" stroke="'+ink+'" stroke-width="1.6"/>'+
- port(214,!counter)+port(646,counter)+
- '<rect x="175" y="88" width="8" height="96" rx="1" fill="#E8E9EB" stroke="'+ink+'"/><rect x="677" y="88" width="8" height="96" rx="1" fill="#E8E9EB" stroke="'+ink+'"/>'+
- '<rect x="60" y="115" width="740" height="42" rx="1" fill="#F8E5DC" stroke="'+ink+'" stroke-width="1.6"/><path d="M60 120H800 M60 152H800" stroke="'+ink+'" fill="none"/>'+
- '<rect x="56" y="110" width="5" height="52" fill="#E8E9EB" stroke="'+ink+'"/><rect x="799" y="110" width="5" height="52" fill="#E8E9EB" stroke="'+ink+'"/>'+
- coldArrows+hotArrows+
- label(214,20,counter?'냉수 출구':'냉수 입구',temp(counter?'co':'ci'),counter?'pipe-cold-out':'pipe-cold-in')+
- label(646,20,counter?'냉수 입구':'냉수 출구',temp(counter?'ci':'co'),counter?'pipe-cold-in':'pipe-cold-out')+
- '<path d="M92 159V195 M768 159V195" stroke="#A4A8AD" fill="none"/>'+
- label(92,212,'온수 입구',temp('hi'),'pipe-hot-in')+label(768,212,'온수 출구',temp('ho'),'pipe-hot-out')+
- '<text x="430" y="206" text-anchor="middle" font-size="12" fill="'+ink+'">이중관 종단면</text>'+
- '<text x="430" y="227" text-anchor="middle" font-size="11" fill="'+ink+'">온수는 내관 · 냉수는 환상부</text></svg>';
- return '<section class="pipe-panel"><div class="pipe-head"><h2>이중관식 열교환기</h2><span class="note">'+MW[key]+' · '+(pred?'조건부 예측':'입력 대기')+'</span></div><div class="pipe-drawing">'+svg+'</div><div class="pipe-legend"><span><i style="background:'+hot+'"></i>온수 '+esc(flow('vh'))+'</span><span><i style="background:'+cold+'"></i>냉수 '+esc(flow('vc'))+'</span><span class="note">개념 단면도 · 실제 치수 비례 아님</span></div></section>';
+ return '<section class="pipe-panel"><div class="pipe-head"><h2>이중관식 열교환기</h2><span class="note">'+MW[key]+' · '+(pred?'조건부 예측':'입력 대기')+'</span></div><canvas id="pipe-canvas" tabindex="0" role="img" aria-label="'+MW[key]+' 이중관식 열교환기 3D 모형. 드래그나 방향키로 회전합니다."></canvas><div class="pipe-tools"><span class="note">드래그·방향키 회전 · 휠 확대</span><button class="quiet" id="pipe-pause">'+(pipe.paused?'흐름 재생':'흐름 일시정지')+'</button><button class="quiet" id="pipe-reset">시점 초기화</button></div><div class="pipe-legend"><span><i style="background:#CF5C28"></i>온수(내관) '+esc(flow('vh'))+'</span><span><i style="background:#0057FF"></i>냉수(환상부) '+esc(flow('vc'))+'</span><span class="note">개념 모형 · 실제 치수 비례 아님</span></div></section>';
+}
+function mountPipe(pred,key){
+ const temp=k=>{const x=pred?pred[k]:['hi','ci'].includes(k)?N(simState[k]):NaN;return valid(x)?fmtTemp(x)+' °C':'—'};
+ const speed=k=>{const x=N(simState[k]);return pred&&x>0?Math.min(x,8)*.04:0};
+ pipe.view={counter:key==='counter',hi:temp('hi'),ho:temp('ho'),ci:temp('ci'),co:temp('co'),vh:speed('vh'),vc:speed('vc')};
+ const c=E('pipe-canvas');
+ c.onpointerdown=e=>{pipe.drag={x:e.clientX,y:e.clientY};c.setPointerCapture(e.pointerId)};
+ c.onpointermove=e=>{if(!pipe.drag)return;turnPipe((e.clientX-pipe.drag.x)*.006,(e.clientY-pipe.drag.y)*.006);pipe.drag={x:e.clientX,y:e.clientY}};
+ c.onpointerup=c.onpointercancel=()=>pipe.drag=null;
+ c.addEventListener('wheel',e=>{e.preventDefault();pipe.zoom=clampView(pipe.zoom-e.deltaY*.001,.7,1.3);drawPipe()},{passive:false});
+ c.onkeydown=e=>{const d={ArrowLeft:[-.08,0],ArrowRight:[.08,0],ArrowUp:[0,-.08],ArrowDown:[0,.08]}[e.key];if(d){e.preventDefault();turnPipe(...d)}};
+ E('pipe-pause').onclick=()=>{pipe.paused=!pipe.paused;E('pipe-pause').textContent=pipe.paused?'흐름 재생':'흐름 일시정지'};
+ E('pipe-reset').onclick=()=>{pipe.yaw=-.28;pipe.pitch=.28;pipe.zoom=1;drawPipe()};
+ drawPipe();
+ if(!pipe.running){pipe.running=true;requestAnimationFrame(animatePipe)}
+}
+function turnPipe(dx,dy){pipe.yaw=clampView(pipe.yaw+dx,-1.1,1.1);pipe.pitch=clampView(pipe.pitch+dy,-.7,.7);drawPipe()}
+function animatePipe(time){
+ if(!E('pipe-canvas')){pipe.running=false;return}
+ requestAnimationFrame(animatePipe);
+ if(time-pipe.last<30)return;
+ if(!pipe.paused)pipe.phase+=Math.min((time-pipe.last)/1000,.1);
+ pipe.last=time;drawPipe();
+}
+function drawPipe(){
+ const canvas=E('pipe-canvas'),v=pipe.view;if(!canvas)return;const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
+ const dpr=Math.min(window.devicePixelRatio||1,2),ctx=canvas.getContext('2d');
+ if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+ const project3d=(x,y,z)=>{const xx=x*Math.cos(pipe.yaw)+z*Math.sin(pipe.yaw),zz=-x*Math.sin(pipe.yaw)+z*Math.cos(pipe.yaw),yy=y*Math.cos(pipe.pitch)-zz*Math.sin(pipe.pitch),depth=y*Math.sin(pipe.pitch)+zz*Math.cos(pipe.pitch),scale=Math.min(w/8.4,h/4.8)*pipe.zoom*8/(8+depth);return {x:w/2+xx*scale,y:h/2+yy*scale,z:depth}};
+ const faces=[];
+ const tube=(radius,x0,x1,outer)=>{const seg=36,along=outer?1:30;for(let j=0;j<along;j++){const xa=x0+(x1-x0)*j/along,xb=x0+(x1-x0)*(j+1)/along;for(let i=0;i<seg;i++){const a=i/seg*2*Math.PI,b=(i+1)/seg*2*Math.PI,points=[[xa,a],[xb,a],[xb,b],[xa,b]].map(([x,t])=>project3d(x,radius*Math.cos(t),radius*Math.sin(t))),shade=(Math.cos(a-.7)+1)/2;faces.push({points,z:points.reduce((sum,p)=>sum+p.z,0)/4,fill:outer?'rgba(0,87,255,'+(.04+.07*shade)+')':'rgba(207,92,40,'+(.55+.35*shade)+')',stroke:outer?'rgba(66,70,77,.07)':null})}}};
+ tube(.40,-3.1,3.1,false);tube(.88,-2.65,2.65,true);
+ faces.sort((a,b)=>b.z-a.z).forEach(f=>{ctx.beginPath();f.points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle=f.fill;ctx.fill();if(f.stroke){ctx.strokeStyle=f.stroke;ctx.lineWidth=1;ctx.stroke()}});
+ for(const x of [-2.65,2.65])for(const radius of [.4,.88]){ctx.beginPath();for(let i=0;i<=80;i++){const a=i/80*2*Math.PI,p=project3d(x,radius*Math.cos(a),radius*Math.sin(a));i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)}ctx.strokeStyle=radius===.4?'#8f4a2a':'#42464D';ctx.lineWidth=radius===.4?2:2.5;ctx.stroke()}
+ for(let stream=0;stream<2;stream++){const back=stream&&v.counter,radius=stream?.66:.20;for(let i=0;i<22;i++){let u=(i/22+pipe.phase*(stream?v.vc:v.vh))%1;if(back)u=1-u;const ang=i*2.4,x=-2.65+u*5.3,p=project3d(x,radius*Math.cos(ang),radius*Math.sin(ang)),q=project3d(x+(back?-.1:.1),radius*Math.cos(ang),radius*Math.sin(ang));ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.strokeStyle=stream?'#0057FF':'#fff';ctx.lineWidth=stream?4:3;ctx.lineCap='round';ctx.stroke()}}
+ const font='"Noto Sans KR","Malgun Gothic",sans-serif';ctx.textAlign='center';
+ const label=(x,y,text,color)=>{const p=project3d(x,y,0);ctx.font='600 13px '+font;const width=ctx.measureText(text).width+16,px=clampView(p.x,width/2,w-width/2);ctx.fillStyle='#ffffffeb';ctx.beginPath();ctx.roundRect(px-width/2,p.y-14,width,28,6);ctx.fill();ctx.fillStyle=color;ctx.fillText(text,px,p.y+5)};
+ label(-2.65,-1.35,'온수 입구 '+v.hi,'#a8481c');label(2.65,-1.35,'온수 출구 '+v.ho,'#a8481c');
+ label(-2.65,1.25,v.counter?'냉수 출구 '+v.co:'냉수 입구 '+v.ci,'#0057FF');label(2.65,1.25,v.counter?'냉수 입구 '+v.ci:'냉수 출구 '+v.co,'#0057FF');
+ ctx.font='13px '+font;ctx.fillStyle='#a8481c';ctx.fillText('온수  →',w/2,h*.14);ctx.fillStyle='#0057FF';ctx.fillText(v.counter?'←  냉수':'냉수  →',w/2,h*.9);
 }
 function updateSim(){
  if(!simState)simState={hi:'',ci:'',vh:'',vc:'',U:''};
  const r=result(simMode),p=specValues(project.spec),pred=predict(Object.fromEntries(Object.entries(simState).map(([k,v])=>[k,N(v)])),simMode,p);
  const diagram=pipeDiagram(pred,simMode);
- if(!pred){E('sim-output').innerHTML=diagram+'<div class="empty">유효한 시뮬레이션 조건을 입력하면 출구 온도와 예측 그래프가 표시됩니다.</div>';return}
+ if(!pred){E('sim-output').innerHTML=diagram+'<div class="empty">유효한 시뮬레이션 조건을 입력하면 출구 온도와 예측 그래프가 표시됩니다.</div>';mountPipe(pred,simMode);return}
  const c=simMode==='counter'?[r.co,r.ci]:[r.ci,r.co],pc=simMode==='counter'?[pred.co,pred.ci]:[pred.ci,pred.co];
  const series=[
  ...(r.ok?[{label:'실험 온수',color:'#202124',connect:true,points:[{x:0,y:r.hi},{x:1,y:r.ho}]},{label:'실험 냉수',color:'#777777',shape:'triangle',connect:true,points:[{x:0,y:c[0]},{x:1,y:c[1]}]}]:[]),
  {label:'예측 온수',color:'#CF5C28',connect:true,points:[{x:0,y:pred.hi},{x:1,y:pred.ho}]},{label:'예측 냉수',color:'#0057FF',shape:'triangle',connect:true,points:[{x:0,y:pc[0]},{x:1,y:pc[1]}]}
  ];
  E('sim-output').innerHTML=diagram+'<div class="plot-grid"><figure>'+drawChart({series,xLabel:'온수 흐름 방향 (x/L)',yLabel:'온도 (°C)',xForce:[0,1,.25]})+'<figcaption class="note">끝점 비교이며 중간 구간 연결선은 안내선입니다.</figcaption></figure><div class="plot-side"><h2>실험 / 예측</h2><table class="result-table"><thead><tr><th>항목</th><th>실험</th><th>예측</th></tr></thead><tbody>'+[['온수 출구 (°C)','ho',fmtTemp],['냉수 출구 (°C)','co',fmtTemp],['전열량 (kW)','q',fmtQ],['LMTD (K)','lm',fmtTemp]].map(([t,k,f])=>'<tr><td>'+t+'</td><td>'+(r.ok?f(r[k]):'—')+'</td><td>'+f(pred[k])+'</td></tr>').join('')+'</tbody></table></div></div>';
+ mountPipe(pred,simMode);
 }
 function renderExport(){E('workspace').innerHTML=header('내보내기')+groupTabs()+'<div class="export-list">'+[['원자료','전체 프로젝트의 측정값 · 원문 정밀도 유지','CSV 다운로드','raw-csv'],['계산 결과표','전체 실험의 계산 결과 · 표시 기준 적용','CSV 다운로드','results-csv'],['계산 과정','선택 그룹의 계산식 및 대입 과정','텍스트 복사','copy-formulas'],['계산 과정','선택 그룹의 계산식 및 대입 과정','TXT 다운로드','formula-txt'],['그래프','데이터 분석 화면에서 PNG / SVG 개별 내보내기','데이터 분석','page'],['프로젝트','프로젝트 전체 데이터 백업','JSON 백업','backup']].map(([t,n,b,a])=>'<div class="export-row"><div><strong>'+t+'</strong><p class="note">'+n+'</p></div>'+action(b,a,'',a==='page'?'data-page="graph"':'')+'</div>').join('')+'</div><p class="notice">한글·Word에서 붙여넣을 수 있는 평문 수식입니다. HWP 고유 편집 수식으로의 변환은 별도로 검증해야 합니다.</p>'}
 function csvCell(v){let s=String(v??'');if(/^[=+@-]/.test(s)&&!/^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
