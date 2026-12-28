@@ -163,28 +163,64 @@ function adTheoryPage(){
  ];
  E('workspace').innerHTML=header('실험 이론')+'<div class="theory-list">'+list.map(([t,f,b])=>'<details class="formula-details"><summary><h2>'+t+'</h2><span class="formula-line">'+f+'</span></summary><div class="theory-body">'+esc(b)+'</div></details>').join('')+'</div>';
 }
-/* Where does a new flask settle? Solve (C0 − c)·V·M = m·q(c) for c with the fitted isotherm. */
-function adPredict(){
- const r=adNow(),p=project.spec,C0=N(adSim.c0),m=N(adSim.m),V=N(p.vt)/1000,M=N(p.M),fit=r[adSim.model],fr=adSim.model==='freundlich';
+/* The simulator has its own flasks. They start as the group's solutions and can be added or removed
+   without touching the measured data. */
+const AD_MAX_FLASKS=12;
+const adShort=c=>String(Number(c.toFixed(3)));
+/* A new flask goes in the middle of the widest concentration gap, preferring the higher one. */
+function adNextC0(list){
+ const s=[0,...list].sort((a,b)=>a-b);let gap=0,mid=0;
+ for(let i=1;i<s.length;i++)if(s[i]-s[i-1]>=gap-1e-9){gap=Math.max(gap,s[i]-s[i-1]);mid=(s[i]+s[i-1])/2}
+ return Number(mid.toFixed(4));
+}
+function adFlasks(g){
+ const p=project.spec,c0=g.rows.map(r=>N(p.ca)*N(r.va)/N(p.vt)).filter(c=>valid(c)&&c>0).slice(0,AD_MAX_FLASKS);
+ return c0.length?c0:AD_ACID.map(va=>0.5*va/50);
+}
+/* Where does a flask settle? Solve (C0 − c)·V·M = m·q(c) for c with the fitted isotherm. */
+function adPredict(C0){
+ const r=adNow(),p=project.spec,m=N(adSim.m),V=N(p.vt)/1000,M=N(p.M),fit=r[adSim.model],fr=adSim.model==='freundlich';
  if(!fit||!(C0>0&&m>0&&V>0&&M>0)||!(fr?fit.k>0&&fit.n_>0:fit.a>0&&fit.b>0))return null;
  const q=fr?c=>fit.k*c**fit.n_:c=>fit.a*fit.b*c/(1+fit.b*c);
  let lo=0,hi=C0;for(let i=0;i<60;i++){const c=(lo+hi)/2;if((C0-c)*V*M>m*q(c))lo=c;else hi=c}
- const c=(lo+hi)/2;return {q,c,C0,x:(C0-c)*V*M,removed:(C0-c)/C0*100};
+ const c=(lo+hi)/2,naoh=r.naoh.c;
+ return {q,c,C0,x:(C0-c)*V*M,xm:(C0-c)*V*M/m,removed:(C0-c)/C0*100,naoh:naoh>0?c*N(p.va)/naoh:NaN};
+}
+/* The measured solution behind flask i, only while the flask still has the same C0 and carbon mass. */
+function adMeasured(rows,i){
+ const o=rows[i];return o&&valid(o.c0)&&Math.abs(o.c0-adSim.flasks[i])<1e-9&&Math.abs(o.m-N(adSim.m))<1e-9?o:null;
+}
+function adSend3d(){
+ const frame=E('ad-sim-frame');if(!frame)return;
+ const s=adPredict(adSim.flasks[adSim.pick]);
+ frame.contentWindow.postMessage({lapAdsorb:{flasks:adSim.flasks,pick:adSim.pick,temp:N(activeGroup().temp),V:N(project.spec.vt),
+  c0:adSim.flasks[adSim.pick],ce:s?s.c:NaN,q:s?s.xm:NaN,endpoint:s?s.naoh:NaN,model:(adSim.model==='freundlich'?'Freundlich':'Langmuir')+' 모델'}},'*');
+}
+addEventListener('message',e=>{const f=E('ad-sim-frame'),h=e.data?.lapAdsorbHeight;if(f&&e.source===f.contentWindow&&Number.isFinite(h)&&h>0)f.style.height=Math.ceil(h)+'px'});
+function adChips(){
+ E('ad-flasks').innerHTML=adSim.flasks.map((c,i)=>'<button class="group-tab" data-action="flask-pick" data-flask="'+i+'" aria-pressed="'+(i===adSim.pick)+'">'+(i+1)+'번 · '+adShort(c)+'</button>').join('')+
+ '<button class="quiet" data-action="flask-add" '+(adSim.flasks.length>=AD_MAX_FLASKS?'disabled':'')+'>+ 플라스크 추가</button><button class="quiet" data-action="flask-remove" '+(adSim.flasks.length<=1?'disabled':'')+'>선택 플라스크 빼기</button>';
 }
 function adSimOutput(){
- const s=adPredict();
+ adChips();adSend3d();
+ const rows=adNow().rows,all=adSim.flasks.map(adPredict),s=all[adSim.pick];
  if(!s){activePlot=null;E('ad-sim-output').innerHTML='<div class="empty">선택한 온도 조건의 흡착 상수가 양수로 계산되고, 초기 농도와 활성탄 무게가 0보다 커야 합니다.</div>';return}
- const curve=Array.from({length:60},(_,i)=>{const c=(i+1)/60*s.C0;return {x:c,y:s.q(c)}});
- E('ad-sim-output').innerHTML='<div class="plot-grid"><figure>'+drawChart({series:[{label:'흡착 등온선',color:'#202124',noMarker:true,connect:true,dash:'none',points:curve},{label:'평형점',color:'#CF5C28',points:[{x:s.c,y:s.q(s.c)}]}],xLabel:'평형 농도 c (mol/L)',yLabel:'x/m (g/g)'})+'</figure><div class="plot-side"><h2>예측</h2>'+linTable(['항목','값'],[linRow('평형 농도 (mol/L)',[adNum(s.c)]),linRow('흡착량 x (g)',[adNum(s.x)]),linRow('제거율 (%)',[adNum(s.removed,1)])])+'</div></div><p class="notice">실험에서 구한 상수를 그대로 쓴 예측입니다. 같은 온도, 같은 활성탄이라고 가정합니다.</p>';
+ const top=Math.max(...all.filter(Boolean).map(o=>o.C0)),curve=Array.from({length:60},(_,i)=>{const c=(i+1)/60*top*0.9;return {x:c,y:s.q(c)}});
+ const measured=rows.filter(o=>o.ok).map(o=>({x:o.c,y:o.xm}));
+ E('ad-sim-output').innerHTML='<div class="plot-grid"><figure>'+drawChart({series:[{label:'흡착 등온선',color:'#202124',noMarker:true,connect:true,dash:'none',points:curve},{label:'실험값',color:'#202124',points:measured},{label:'선택 플라스크',color:'#CF5C28',shape:'triangle',points:[{x:s.c,y:s.xm}]}],xLabel:'평형 농도 c (mol/L)',yLabel:'x/m (g/g)'})+'</figure><div class="plot-side"><h2>'+(adSim.pick+1)+'번 플라스크</h2>'+linTable(['항목','값'],[linRow('평형 농도 (mol/L)',[adNum(s.c)]),linRow('흡착량 x (g)',[adNum(s.x)]),linRow('제거율 (%)',[adNum(s.removed,1)])])+'</div></div>'+
+ '<h2 class="lin-title lin-gap">실험값과 모델값 비교</h2>'+adSheet([['번호'],['초기 농도','mol/L'],['c 실험','mol/L'],['c 모델','mol/L'],['NaOH 실험','mL'],['NaOH 모델','mL'],['x/m 실험','g/g'],['x/m 모델','g/g']],
+  all.map((o,i)=>{const e=adMeasured(rows,i);return [i+1,adNum(adSim.flasks[i],3),adNum(e?.c),adNum(o?.c),e&&valid(e.v)?e.v:'—',adNum(o?.naoh,1),adNum(e?.xm),adNum(o?.xm)]}))+
+ '<p class="notice">모델값은 이 온도의 실험에서 구한 상수로 계산합니다. 추가하거나 농도를 바꾼 플라스크는 실험값이 없습니다.</p>';
 }
-/* The 3D operating model is added later; only its box is left empty here. */
 function adSimPage(){
  const g=activeGroup();
- if(adSim.group!==g.id)adSim={group:g.id,c0:'0.25',m:'1',model:adSim.model||'langmuir'};
- E('workspace').innerHTML=header('시뮬레이터',action('처음 값으로','sim-reset'))+groupTabs()+'<div class="sim-placeholder" id="sim-slot"><strong>3D 구동 모델 자리</strong><span class="note">모델 코드를 받으면 이 칸에 연결합니다.</span></div>'+
- '<h2 class="lin-title">흡착 예측</h2><div class="flow-set"><label class="field">등온식 <select id="ad-model">'+option('Langmuir','langmuir',adSim.model)+option('Freundlich','freundlich',adSim.model)+'</select></label>'+[['c0','초기 농도','mol/L'],['m','활성탄 무게','g']].map(([k,l,u])=>'<label class="field">'+l+' <input class="number" type="number" step="any" data-asim="'+k+'" value="'+val(adSim[k])+'"> <span class="unit">'+u+'</span></label>').join('')+'</div><div id="ad-sim-output"></div>';
+ if(adSim.group!==g.id){const flasks=adFlasks(g),m=N(g.rows[0]?.m);adSim={group:g.id,flasks,pick:0,m:String(m>0?m:1),model:adSim.model||'langmuir'}}
+ E('workspace').innerHTML=header('시뮬레이터',action('실험값으로 복원','sim-reset'))+groupTabs()+'<div class="group-tabs" id="ad-flasks" aria-label="플라스크 선택"></div><iframe class="sim-frame" id="ad-sim-frame" src="sim3d-adsorb.html" title="활성탄 흡착 실험 장치 3D 모형"></iframe>'+
+ '<div class="flow-set"><label class="field">등온식 <select id="ad-model">'+option('Langmuir','langmuir',adSim.model)+option('Freundlich','freundlich',adSim.model)+'</select></label><label class="field">선택 플라스크 초기 농도 <input class="number" type="number" step="any" data-asim="c0" value="'+adSim.flasks[adSim.pick]+'"> <span class="unit">mol/L</span></label><label class="field">활성탄 무게 <input class="number" type="number" step="any" data-asim="m" value="'+val(adSim.m)+'"> <span class="unit">g</span></label></div><div id="ad-sim-output"></div>';
+ E('ad-sim-frame').addEventListener('load',adSend3d);
  adSimOutput();
 }
+function adPick(i){adSim.pick=i;const el=document.querySelector('[data-asim="c0"]');if(el)el.value=Number(adSim.flasks[i].toFixed(4));adSimOutput()}
 function adRawCSV(){
  const p=project.spec,rows=[['NaOH 1회 (mL)',p.t1],['NaOH 2회 (mL)',p.t2],...AD_SPEC.map(([k,l,u])=>[l+' ('+u+')',p[k]]),[],['온도 조건','온도 (℃)','번호','아세트산 (mL)','활성탄 (g)','NaOH 소비 (mL)']];
  project.groups.forEach(g=>g.rows.forEach((r,i)=>rows.push([g.name,g.temp,i+1,r.va,r.m,r.v])));
@@ -216,13 +252,16 @@ const ADSORB={
   'add-row':()=>{const g=activeGroup();if(g.rows.length>=200){notify('용액은 최대 200개까지 지원합니다.');return}g.rows.push({va:'',m:'1',v:''});save();render();document.querySelector('[data-arow="'+(g.rows.length-1)+'"][data-akey="va"]').focus()},
   'remove-row':()=>{const g=activeGroup();if(g.rows.length>1&&confirm('마지막 용액을 삭제할까요?')){g.rows.pop();save();render()}},
   'sim-reset':()=>{adSim={};adSimPage()},
+  'flask-pick':b=>adPick(Number(b.dataset.flask)),
+  'flask-add':()=>{if(adSim.flasks.length>=AD_MAX_FLASKS)return;adSim.flasks.push(adNextC0(adSim.flasks));adPick(adSim.flasks.length-1)},
+  'flask-remove':()=>{if(adSim.flasks.length<=1)return;adSim.flasks.splice(adSim.pick,1);adPick(Math.min(adSim.pick,adSim.flasks.length-1))},
   'raw-csv':adRawCSV,'results-csv':adResultsCSV
  }
 };
 const adOpen=()=>project?.module==='adsorb';
 document.addEventListener('input',e=>{
  const t=e.target;if(!adOpen())return;
- if(t.dataset.asim!==undefined){adSim[t.dataset.asim]=t.value;adSimOutput();return}
+ if(t.dataset.asim!==undefined){if(t.dataset.asim==='c0'){const c=N(t.value);if(!(c>0&&c<=2))return;adSim.flasks[adSim.pick]=c}else adSim[t.dataset.asim]=t.value;adSimOutput();return}
  if(t.dataset.aspec!==undefined)project.spec[t.dataset.aspec]=t.value;
  else if(t.dataset.atemp!==undefined)activeGroup().temp=t.value;
  else if(t.dataset.arow!==undefined)activeGroup().rows[Number(t.dataset.arow)][t.dataset.akey]=t.value;
