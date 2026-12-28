@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>이중관 열교환기 3D 시뮬레이터</title>
+<style>
+:root{
+  --bg:#ffffff; --soft:#f6f7f9; --line:#e6e8ec; --tx:#111418; --mut:#6b7280;
+  --hot:#ea580c; --cold:#2563eb; --ink:#111418;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--tx);min-height:100vh;
+  font-family:"Pretendard","Segoe UI","Malgun Gothic",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.top{height:56px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:18px;padding:0 24px;position:sticky;top:0;background:#fff;z-index:5}
+.brand{font-weight:800;font-size:17px;letter-spacing:-.01em}
+.top .sep{width:1px;height:22px;background:var(--line)}
+.crumb{font-size:13.5px;font-weight:500}
+.top .live{margin-left:auto}
+.live{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut)}
+.dot{width:8px;height:8px;border-radius:50%;background:#16a34a;animation:pulse 1.4s infinite}
+.paused .dot{background:#f59e0b;animation:none}
+@keyframes pulse{50%{opacity:.3}}
+.wrap{max-width:1360px;margin:0 auto;padding:28px 24px 40px}
+.title{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+h1{font-size:24px;font-weight:700;letter-spacing:-.02em}
+.sub{color:var(--mut);font-size:13px;margin-top:6px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+canvas{display:block;width:100%}
+#hx{height:430px}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px}
+#prof,#hist{height:250px}
+.panel{padding:20px;display:flex;flex-direction:column;gap:16px}
+.panel h2{font-size:15px;font-weight:700;padding-top:4px;border-top:1px solid var(--line);padding-top:16px}
+.panel h2:first-child{border-top:0;padding-top:0}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{background:#fff;border:1px solid var(--line);color:var(--tx);padding:9px;border-radius:9px;font:inherit;font-size:13px;font-weight:500;cursor:pointer;transition:.15s}
+.seg button:hover{border-color:#c5c9d1}
+.seg button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.ctrl{display:flex;flex-direction:column;gap:8px}
+.ctrl .row{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mut)}
+.ctrl .row b{font-variant-numeric:tabular-nums;color:var(--tx);font-weight:600;background:var(--soft);border:1px solid var(--line);border-radius:7px;padding:3px 9px;font-size:12.5px}
+.ctrl.hot{--c:var(--hot)} .ctrl.cold{--c:var(--cold)} .ctrl.neu{--c:var(--ink)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:99px;outline:none;cursor:pointer;
+  background:linear-gradient(90deg,var(--c) var(--p),#e5e7eb var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;border:2px solid var(--c);box-shadow:0 1px 4px rgba(0,0,0,.2)}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid var(--c)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btns button{flex:1;min-width:80px;background:#fff;border:1px solid var(--line);color:var(--tx);border-radius:9px;padding:9px 10px;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;transition:.15s}
+.btns button:hover{border-color:#c5c9d1;background:var(--soft)}
+.btns button#bPause{background:var(--ink);color:#fff;border-color:var(--ink)}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpi{background:var(--soft);border-radius:10px;padding:10px 12px}
+.kpi small{display:block;color:var(--mut);font-size:11.5px;margin-bottom:2px}
+.kpi b{font-size:19px;font-variant-numeric:tabular-nums;font-weight:700}
+.kpi b i{font-style:normal;font-size:11px;color:var(--mut);margin-left:3px;font-weight:400}
+.note{font-size:12px;color:var(--mut);line-height:1.6}
+.note code{color:var(--tx);font-weight:600;font-family:inherit}
+@media(max-width:1000px){.grid{grid-template-columns:1fr}}
+@media(max-width:700px){.charts{grid-template-columns:1fr}#hx{height:360px}.wrap{padding:16px 12px}}
+.stage{position:relative;height:520px;background:linear-gradient(180deg,#fcfcfd,#eceff3)}
+#gl{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+#gl:active{cursor:grabbing}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.pill3{position:absolute;left:0;top:0;background:#fff;border:1px solid #111418;border-radius:9px;padding:4px 10px;text-align:center;font-size:10.5px;color:#111418;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.07);will-change:transform}
+.pill3 b{display:block;font-size:14px;color:#111418;font-variant-numeric:tabular-nums}
+.tools{position:absolute;bottom:10px;right:12px;display:flex;gap:6px}
+.tools button{background:#fff;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:6px 11px;font:inherit;font-size:12px;font-weight:500;cursor:pointer}
+.tools button:hover{border-color:#c5c9d1}
+.tools button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.legend3d{position:absolute;left:14px;bottom:12px;display:flex;align-items:center;gap:8px;font-size:11px;color:var(--mut)}
+.legend3d i{width:150px;height:8px;border-radius:4px;background:linear-gradient(90deg,#2563eb,#0ea5e9,#14b8a6,#eab308,#f97316,#dc2626)}
+.hint{position:absolute;left:50%;transform:translateX(-50%);bottom:16px;white-space:nowrap;font-size:11px;color:var(--mut)}
+@media(max-width:700px){.stage{height:400px}.hint{display:none}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+<div id="app">
+<div class="top"><span class="brand">HX LAB</span><span class="sep"></span><span class="crumb">열교환기 / 이중관식 열교환기</span><div class="live"><span class="dot"></span><span id="liveTxt">LIVE</span></div></div>
+<div class="wrap">
+  <div class="title">
+    <div>
+      <h1>이중관식 열교환기 3D 시뮬레이션</h1>
+      <div class="sub">슬라이더를 움직이면 온도 분포·입자 흐름·전열량이 즉시 바뀝니다 (ε-NTU 법, 물 기준)</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div>
+      <div class="card stage" id="stage">
+        <canvas id="gl"></canvas>
+        <div id="labels"></div>
+        <div class="tools">
+          <button id="tCut">단면 보기</button>
+          <button id="tRot">자동 회전</button>
+          <button id="tHome">시점 초기화</button>
+        </div>
+        <div class="legend3d"><span>0°C</span><i></i><span>100°C</span></div>
+        <div class="hint">드래그: 회전 · 휠: 확대/축소</div>
+      </div>
+      <div class="charts">
+        <div class="card"><canvas id="prof"></canvas></div>
+        <div class="card"><canvas id="hist"></canvas></div>
+      </div>
+    </div>
+
+    <aside class="card panel">
+      <h2>흐름 방식</h2>
+      <div class="seg" id="seg">
+        <button data-m="1" class="on">향류 Counter</button>
+        <button data-m="0">병류 Parallel</button>
+      </div>
+      <h2>운전 조건</h2>
+      <div id="ctrls" style="display:flex;flex-direction:column;gap:12px"></div>
+      <div class="btns">
+        <button id="bPause">⏸ 일시정지</button>
+        <button id="bReset">↺ 초기화</button>
+      </div>
+      <div class="btns" id="presets">
+        <button data-p="short">짧은 관 (NTU↓)</button>
+        <button data-p="long">긴 관 (NTU↑)</button>
+        <button data-p="eq">C 동일 (Cr=1)</button>
+      </div>
+      <h2>결과</h2>
+      <div class="kpis" id="kpis"></div>
+      <div class="note" id="note"></div>
+    </aside>
+  </div>
+</div>
+</div>
+
+<script>
+'use strict';
+/* ============================ 물리 모델 ============================ */
+const CP = 4180;        // 물 비열 J/kgK
+const DO = 0.04;        // 내관 외경 m
+const N  = 120;         // 축방향 분할
+
+function solve(p, counter){
+  const Ch = p.mh*CP, Cc = p.mc*CP;
+  const hi = 2800*Math.pow(p.mh/0.5,0.8);         // 내관측 대류계수 (Dittus-Boelter 유사)
+  const ho = 2400*Math.pow(p.mc/0.5,0.8);         // 환형부측
+  const U  = 1/(1/hi + 1/ho + p.Rf);
+  const k  = U*Math.PI*DO;                         // W/(m·K)
+  const UA = k*p.L;
+  const Cmin = Math.min(Ch,Cc), Cmax = Math.max(Ch,Cc), Cr = Cmin/Cmax;
+  const NTU = UA/Cmin;
+  let eps;
+  if(counter) eps = Math.abs(1-Cr)<1e-6 ? NTU/(1+NTU)
+                  : (1-Math.exp(-NTU*(1-Cr)))/(1-Cr*Math.exp(-NTU*(1-Cr)));
+  else eps = (1-Math.exp(-NTU*(1+Cr)))/(1+Cr);
+  const dTin = p.Thi-p.Tci;
+  const Q = eps*Cmin*dTin;
+  const Tho = p.Thi-Q/Ch, Tco = p.Tci+Q/Cc;
+  const Th = new Float32Array(N+1), Tc = new Float32Array(N+1);
+  let maxdT = 1e-6;
+  for(let i=0;i<=N;i++){
+    const x = p.L*i/N; let Qx;
+    if(counter){
+      const a = k*(p.Thi-Tco), b = k*(1/Ch-1/Cc);
+      Qx = Math.abs(b)<1e-9 ? a*x : a/b*(1-Math.exp(-b*x));
+      Th[i] = p.Thi-Qx/Ch; Tc[i] = Tco-Qx/Cc;
+    }else{
+      const a = k*dTin, b = k*(1/Ch+1/Cc);
+      Qx = a/b*(1-Math.exp(-b*x));
+      Th[i] = p.Thi-Qx/Ch; Tc[i] = p.Tci+Qx/Cc;
+    }
+    maxdT = Math.max(maxdT, Th[i]-Tc[i]);
+  }
+  const d1 = counter ? p.Thi-Tco : dTin;
+  const d2 = counter ? Tho-p.Tci : Tho-Tco;
+  const LMTD = Math.abs(d1-d2)<1e-6 ? d1 : (d1-d2)/Math.log(d1/d2);
+  return {Th,Tc,Tho,Tco,Q,eps,NTU,UA,U,LMTD,maxdT,Cr};
+}
+function blend(a,b,t){
+  if(!a) return b; if(!b) return a;
+  if(t<=0.001) return a; if(t>=0.999) return b;
+  const r={};
+  for(const key in a){
+    if(a[key] instanceof Float32Array){
+      const o=new Float32Array(a[key].length);
+      for(let i=0;i<o.length;i++) o[i]=a[key][i]*(1-t)+b[key][i]*t;
+      r[key]=o;
+    } else r[key]=a[key]*(1-t)+b[key]*t;
+  }
+  return r;
+}
+
+/* ============================ 상태/컨트롤 ============================ */
+const CTRL = [
+  {id:'Thi',label:'고온수 입구 온도',unit:'°C',min:50,max:95,step:1,   val:80,cls:'hot',dec:0},
+  {id:'mh', label:'고온수 유량',     unit:'kg/s',min:0.05,max:1,step:0.01,val:0.30,cls:'hot',dec:2},
+  {id:'Tci',label:'저온수 입구 온도',unit:'°C',min:5,max:35,step:1,     val:15,cls:'cold',dec:0},
+  {id:'mc', label:'저온수 유량',     unit:'kg/s',min:0.05,max:1,step:0.01,val:0.40,cls:'cold',dec:2},
+  {id:'L',  label:'열교환기 길이',   unit:'m',min:1,max:10,step:0.1,   val:6,cls:'neu',dec:1},
+  {id:'Rf', label:'파울링 저항 Rf',  unit:'×10⁻⁴ m²K/W',min:0,max:20,step:0.5,val:0,cls:'neu',dec:1},
+];
+const S = {cf:1}, D = {cf:1};         // 목표값 / 화면 표시값(부드럽게 추종)
+CTRL.forEach(c=>{S[c.id]=c.val; D[c.id]=c.val;});
+
+const ctrlBox = document.getElementById('ctrls');
+CTRL.forEach(c=>{
+  const el=document.createElement('div'); el.className='ctrl '+c.cls;
+  el.innerHTML=`<div class="row"><span>${c.label}</span><b id="v_${c.id}"></b></div>
+    <input type="range" id="s_${c.id}" min="${c.min}" max="${c.max}" step="${c.step}" value="${c.val}">`;
+  ctrlBox.appendChild(el);
+  const inp=el.querySelector('input');
+  const upd=()=>{
+    S[c.id]=parseFloat(inp.value);
+    inp.style.setProperty('--p',((inp.value-c.min)/(c.max-c.min)*100)+'%');
+    el.querySelector('b').textContent=(+inp.value).toFixed(c.dec)+' '+c.unit;
+  };
+  inp.addEventListener('input',upd); upd(); c.sync=()=>{inp.value=S[c.id];upd();};
+});
+document.querySelectorAll('#seg button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));
+  S.cf=+b.dataset.m;
+}));
+let paused=false;
+const app=document.getElementById('app');
+document.getElementById('bPause').onclick=function(){
+  paused=!paused; app.classList.toggle('paused',paused);
+  this.textContent=paused?'▶ 재생':'⏸ 일시정지';
+  document.getElementById('liveTxt').textContent=paused?'PAUSED':'LIVE';
+};
+function setAll(v){ Object.assign(S,v); CTRL.forEach(c=>c.sync());
+  document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',+x.dataset.m===S.cf)); }
+const DEFAULT={Thi:80,mh:.3,Tci:15,mc:.4,L:6,Rf:0,cf:1};
+document.getElementById('bReset').onclick=()=>setAll(DEFAULT);
+document.querySelectorAll('#presets button').forEach(b=>b.onclick=()=>{
+  const p=b.dataset.p;
+  if(p==='short') setAll({...DEFAULT,L:1.5});
+  if(p==='long')  setAll({...DEFAULT,L:10});
+  if(p==='eq')    setAll({...DEFAULT,mh:.4,mc:.4});
+});
+
+const KP=[['tho','고온수 출구','°C',1],['tco','저온수 출구','°C',1],['q','전열량 Q','kW',1],['eps','효율 ε','%',1],
+          ['ntu','NTU','',2],['lmtd','LMTD','°C',1],['ua','UA','W/K',0],['u','U','W/m²K',0]];
+const kBox=document.getElementById('kpis');
+KP.forEach(k=>{const d=document.createElement('div');d.className='kpi';
+  d.innerHTML=`<small>${k[1]}</small><b id="k_${k[0]}">–<i>${k[2]}</i></b>`;kBox.appendChild(d);});
+
+/* ============================ 색상 ============================ */
+const STOPS=[[0,[37,99,235]],[20,[14,165,233]],[40,[20,184,166]],[55,[234,179,8]],[75,[249,115,22]],[100,[220,38,38]]];
+const LUT=[];
+for(let i=0;i<256;i++){
+  const T=i/255*100; let a=STOPS[0],b=STOPS[STOPS.length-1];
+  for(let j=0;j<STOPS.length-1;j++) if(T>=STOPS[j][0]&&T<=STOPS[j+1][0]){a=STOPS[j];b=STOPS[j+1];break;}
+  const f=(T-a[0])/(b[0]-a[0]||1);
+  LUT.push(a[1].map((v,k)=>Math.round(v+(b[1][k]-v)*Math.max(0,Math.min(1,f)))));
+}
+const ci=T=>Math.max(0,Math.min(255,Math.round(T/100*255)));
+const col=(T,a=1)=>{const c=LUT[ci(T)];return `rgba(${c[0]},${c[1]},${c[2]},${a})`;};
+const at=(arr,s)=>{const f=Math.max(0,Math.min(1,s))*N,i=Math.min(N-1,Math.floor(f));return arr[i]+(arr[i+1]-arr[i])*(f-i);};
+
+/* ============================ 캔버스 유틸 ============================ */
+function setup(c){
+  const r=c.getBoundingClientRect(), dpr=Math.min(window.devicePixelRatio||1,2);
+  const w=Math.round(r.width*dpr), h=Math.round(r.height*dpr);
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
+  const ctx=c.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  return {ctx,W:r.width,H:r.height};
+}
+function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+function metalV(ctx,y0,y1){const g=ctx.createLinearGradient(0,y0,0,y1);
+  g.addColorStop(0,'#c9ced6');g.addColorStop(.15,'#f4f5f7');g.addColorStop(.4,'#d5d9df');g.addColorStop(.75,'#a3a9b4');g.addColorStop(1,'#7d8493');return g;}
+function metalH(ctx,x0,x1){const g=ctx.createLinearGradient(x0,0,x1,0);
+  g.addColorStop(0,'#aeb4be');g.addColorStop(.3,'#f4f5f7');g.addColorStop(.65,'#cfd3da');g.addColorStop(1,'#8a909c');return g;}
+
+function tempGradient(ctx,xa,xb,fn,x0,x1,alpha){
+  const g=ctx.createLinearGradient(xa,0,xb,0);
+  g.addColorStop(0,col(fn(0),alpha));
+  const K=40;
+  for(let i=0;i<=K;i++){
+    const s=i/K, x=x0+(x1-x0)*s, t=(x-xa)/(xb-xa);
+    g.addColorStop(Math.max(0,Math.min(1,t)),col(fn(s),alpha));
+  }
+  g.addColorStop(1,col(fn(1),alpha));
+  return g;
+}
+function pill(ctx,cx,y,w,title,val,color){
+  ctx.save();
+  rr(ctx,cx-w/2,y,w,40,9);ctx.fillStyle='rgba(255,255,255,.96)';ctx.fill();
+  ctx.strokeStyle=color;ctx.globalAlpha=.8;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1;
+  ctx.textAlign='center';
+  ctx.fillStyle='#6b7280';ctx.font='10.5px "Malgun Gothic",system-ui,sans-serif';ctx.fillText(title,cx,y+15);
+  ctx.fillStyle=color;ctx.font='bold 15px "Segoe UI",system-ui,sans-serif';ctx.fillText(val,cx,y+32);
+  ctx.restore();
+}
+
+/* ============================ 3D 장면 ============================ */
+const rnd=(a,b)=>a+Math.random()*(b-a);
+let R=null, simT=0;
+// 치수 (세계 단위)
+const SX0=-4.5, SX1=4.5, TX0=-5.6, TX1=5.6, rI=.38, rO=.47, sR=1.15, sO=1.25;
+const stage=document.getElementById('stage'), glc=document.getElementById('gl');
+const renderer=new THREE.WebGLRenderer({canvas:glc,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.shadowMap.enabled=true; renderer.localClippingEnabled=true;
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(38,1.8,.1,100);
+const HOME=new THREE.Vector3(0,3.1,9.2);
+camera.position.copy(HOME);
+const controls=new THREE.OrbitControls(camera,glc);
+controls.enableDamping=true; controls.minDistance=5; controls.maxDistance=24;
+controls.maxPolarAngle=Math.PI*.62; controls.autoRotateSpeed=1.4;
+
+scene.add(new THREE.HemisphereLight(0xffffff,0xd5dbe6,.95));
+const dl=new THREE.DirectionalLight(0xffffff,.8); dl.position.set(4,8,6); dl.castShadow=true;
+dl.shadow.mapSize.set(1024,1024); Object.assign(dl.shadow.camera,{left:-9,right:9,top:9,bottom:-9,near:1,far:30});
+scene.add(dl);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(40,40),new THREE.ShadowMaterial({opacity:.14}));
+ground.rotation.x=-Math.PI/2; ground.position.y=-1.55; ground.receiveShadow=true; scene.add(ground);
+const grid=new THREE.GridHelper(30,30,0xdfe3e9,0xeceef2); grid.position.y=-1.549; scene.add(grid);
+
+// 온도 -> 색 텍스처 (축방향 1차원)
+function makeTex(rows){
+  const data=new Uint8Array(rows*4), t=new THREE.DataTexture(data,1,rows,THREE.RGBAFormat);
+  t.minFilter=t.magFilter=THREE.LinearFilter; t.needsUpdate=true; return {tex:t,data,rows};
+}
+function fillTex(o,xa,xb,fn){
+  for(let i=0;i<o.rows;i++){
+    const x=xa+(xb-xa)*i/(o.rows-1), c=LUT[ci(fn((x-SX0)/(SX1-SX0)))];
+    o.data[i*4]=c[0];o.data[i*4+1]=c[1];o.data[i*4+2]=c[2];o.data[i*4+3]=255;
+  }
+  o.tex.needsUpdate=true;
+}
+const hotT=makeTex(160), wallT=makeTex(160), coldT=makeTex(N+1);
+const cutPlane=new THREE.Plane(new THREE.Vector3(0,0,-1),0);
+const cyl=(r,len,seg=64)=>{const g=new THREE.CylinderGeometry(r,r,len,seg,1,true);g.rotateZ(-Math.PI/2);return g;};
+
+const hotFluid=new THREE.Mesh(cyl(rI,TX1-TX0,48),new THREE.MeshBasicMaterial({map:hotT.tex,transparent:true,opacity:.3,side:THREE.DoubleSide,depthWrite:false}));
+hotFluid.renderOrder=2; scene.add(hotFluid);
+const wall=new THREE.Mesh(cyl(rO,TX1-TX0,48),new THREE.MeshStandardMaterial({map:wallT.tex,emissive:0xffffff,emissiveMap:wallT.tex,emissiveIntensity:.25,metalness:.45,roughness:.3,transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false}));
+wall.renderOrder=3; wall.castShadow=true; scene.add(wall);
+const coldFluid=new THREE.Mesh(cyl(sR-.02,SX1-SX0),new THREE.MeshBasicMaterial({map:coldT.tex,transparent:true,opacity:.2,side:THREE.DoubleSide,depthWrite:false}));
+coldFluid.renderOrder=1; scene.add(coldFluid);
+const shell=new THREE.Mesh(cyl(sO,SX1-SX0),new THREE.MeshStandardMaterial({color:0xffffff,metalness:.1,roughness:.08,transparent:true,opacity:.16,side:THREE.DoubleSide,depthWrite:false}));
+shell.renderOrder=4; shell.castShadow=true; scene.add(shell);
+const metal=new THREE.MeshStandardMaterial({color:0xcfd3da,metalness:.7,roughness:.3,side:THREE.DoubleSide});
+[SX0,SX1].forEach(x=>{
+  const cap=new THREE.RingGeometry(rO+.02,sO,64); cap.rotateY(Math.PI/2);
+  const m=new THREE.Mesh(cap,metal); m.position.x=x; scene.add(m);
+  const tor=new THREE.Mesh(new THREE.TorusGeometry(sO,.05,12,64).rotateY(Math.PI/2),metal); tor.position.x=x; scene.add(tor);
+});
+[TX0,TX1].forEach(x=>{const t=new THREE.Mesh(new THREE.TorusGeometry(rO+.02,.06,12,40).rotateY(Math.PI/2),metal);t.position.x=x;scene.add(t);});
+
+// 물 셰이더: 흐르는 물결 + 빛 굴절 줄무늬 + 프레넬 반사 + 하이라이트
+const WATER_VS=`varying vec2 vUv;varying vec3 vN;varying vec3 vW;
+void main(){vUv=uv;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
+const WATER_FS=`precision highp float;
+uniform sampler2D uTemp;uniform float uOff,uTime,uBase,uScale,uRad,uSwirl,uBump,uCut;uniform vec3 uCam;
+varying vec2 vUv;varying vec3 vN;varying vec3 vW;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*noise(p);p=p*2.03+vec2(7.1,3.7);a*=.5;}return v;}
+void main(){
+  if(uCut>.5&&vW.z>0.)discard;
+  vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;
+  vec3 V=normalize(uCam-vW);
+  float ang=vUv.x*6.2831853;
+  vec2 q=vec2((vW.x-uOff)*uScale*.8,(ang+uSwirl*uTime)*uRad*uScale*1.9);
+  float w1=fbm(q*.7+vec2(0.,uTime*.12));
+  vec2 qq=q+vec2(w1*1.8,w1*1.3);
+  float f=fbm(qq);
+  float c=1.-abs(2.*fbm(qq*1.5+3.1)-1.);c=pow(c,6.);
+  float e=.07;
+  float fx=fbm(qq+vec2(e,0.))-f,fy=fbm(qq+vec2(0.,e))-f;
+  vec3 A=vec3(1.,0.,0.);vec3 T=normalize(cross(A,N));
+  vec3 Nn=normalize(N-(fx*A+fy*T)*uBump);
+  float fres=pow(1.-clamp(dot(Nn,V),0.,1.),2.4);
+  vec3 L=normalize(vec3(.45,.85,.5));
+  float spec=pow(max(dot(Nn,normalize(L+V)),0.),110.);
+  float spec2=pow(max(dot(Nn,normalize(vec3(-.6,.5,.4)+V)),0.),70.)*.5;
+  vec3 tc=texture2D(uTemp,vec2(.5,vUv.y)).rgb;
+  vec3 col=tc*(.74+.4*f);
+  col+=vec3(1.)*c*.3;
+  col=mix(col,vec3(1.),fres*.5);
+  col+=vec3(1.)*(spec+spec2);
+  float a=uBase+fres*.32+c*.2+f*.07+(spec+spec2)*.5;
+  gl_FragColor=vec4(col,clamp(a,0.,.9));
+}`;
+const waterLayers=[];
+function waterLayer(radius,len,tex,mult,base,scale,swirl,bump,kind,order){
+  const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,vertexShader:WATER_VS,fragmentShader:WATER_FS,
+    uniforms:{uTemp:{value:tex},uOff:{value:0},uTime:{value:0},uBase:{value:base},uScale:{value:scale},uRad:{value:radius},uSwirl:{value:swirl},uBump:{value:bump},uCut:{value:0},uCam:{value:new THREE.Vector3()}}});
+  const m=new THREE.Mesh(cyl(radius,len,72),mat);m.renderOrder=order;scene.add(m);
+  waterLayers.push({mat,mult,kind});
+}
+// 고온수(내관): 중심부일수록 빠름 / 저온수(환형부): 3겹으로 깊이감
+waterLayer(rI*.92,TX1-TX0,hotT.tex,1.0,.34,3.6,.5,1.1,'h',2);
+waterLayer(rI*.58,TX1-TX0,hotT.tex,1.3,.26,4.6,-.4,1.1,'h',2);
+waterLayer(rO+.2,  SX1-SX0,coldT.tex,1.0,.2,2.6,.25,.8,'c',1);
+waterLayer((rO+sR)/2,SX1-SX0,coldT.tex,1.25,.16,2.2,-.2,.8,'c',1);
+waterLayer(sR-.1,  SX1-SX0,coldT.tex,.8,.2,2.0,.15,.8,'c',1);
+let offH=0,offC=0;
+function updateWater(dt){
+  offH+=dt*(.05+.37*D.mh)*11.2*1.0;
+  offC+=(1-2*D.cf)*dt*(.05+.37*D.mc)*9*1.2;
+}
+function setWaterUniforms(){
+  waterLayers.forEach(l=>{const u=l.mat.uniforms;
+    u.uOff.value=(l.kind==='h'?offH:offC)*l.mult;u.uTime.value=simT;u.uCam.value.copy(camera.position);u.uCut.value=(l.kind==='c'&&cut)?1:0;});
+}
+
+// 노즐
+const nozzles=[SX0+.9,SX1-.9].map(x=>{
+  const g=new THREE.Group(); g.position.set(x,1.7,0);
+  const out=new THREE.Mesh(new THREE.CylinderGeometry(.26,.26,1.25,32,1,true),new THREE.MeshStandardMaterial({color:0xffffff,metalness:.3,roughness:.2,transparent:true,opacity:.3,side:THREE.DoubleSide,depthWrite:false}));
+  const fl=new THREE.Mesh(new THREE.CylinderGeometry(.19,.19,1.25,24),new THREE.MeshBasicMaterial({color:0x2563eb,transparent:true,opacity:.7}));
+  const ar=new THREE.Mesh(new THREE.ConeGeometry(.11,.26,16),new THREE.MeshBasicMaterial({color:0xffffff}));
+  const fg=new THREE.Mesh(new THREE.TorusGeometry(.28,.04,10,32).rotateX(Math.PI/2),metal); fg.position.y=.62;
+  g.add(fl,out,ar,fg); scene.add(g); return {g,fl,ar,x};
+});
+
+// 입자 (둥근 발광 점)
+function makePoints(n){
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*3),3));
+  g.setAttribute('aColor',new THREE.BufferAttribute(new Float32Array(n*3),3));
+  g.setAttribute('aSize',new THREE.BufferAttribute(new Float32Array(n),1));
+  g.setAttribute('aAlpha',new THREE.BufferAttribute(new Float32Array(n),1));
+  const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uScale:{value:600}},
+    vertexShader:`attribute vec3 aColor;attribute float aSize;attribute float aAlpha;varying vec3 vC;varying float vA;uniform float uScale;
+      void main(){vC=aColor;vA=aAlpha;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=aSize*uScale/-mv.z;gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:`varying vec3 vC;varying float vA;
+      void main(){float d=length(gl_PointCoord-.5);float core=1.-smoothstep(.12,.22,d);float halo=(1.-smoothstep(0.,.5,d))*.3;
+      float a=(core+halo)*vA;if(a<.01)discard;gl_FragColor=vec4(vC,a);}`});
+  const p=new THREE.Points(g,m); p.frustumCulled=false; p.renderOrder=6; scene.add(p); return p;
+}
+
+// 라벨 (DOM)
+const labelsEl=document.getElementById('labels');
+function mkLabel(){const d=document.createElement('div');d.className='pill3';d.innerHTML='<small></small><b></b>';labelsEl.appendChild(d);return d;}
+const LB={hi:mkLabel(),ho:mkLabel(),cl:mkLabel(),cr:mkLabel()};
+function putLabel(el,title,T,x,y,z,w,h){
+  const v=new THREE.Vector3(x,y,z).project(camera);
+  el.style.setProperty('--c',col(T)); el.children[0].textContent=title; el.children[1].textContent=T.toFixed(1)+' °C';
+  el.style.transform=`translate(${((v.x*.5+.5)*w).toFixed(1)}px,${((-v.y*.5+.5)*h).toFixed(1)}px) translate(-50%,-110%)`;
+  el.style.display=v.z>1?'none':'block';
+}
+
+// 토글
+let cut=false;
+const setCut=()=>{const arr=cut?[cutPlane]:[];shell.material.clippingPlanes=arr;coldFluid.material.clippingPlanes=arr;
+  nozzles.forEach(n=>n.fl.material.clippingPlanes=[]);};
+document.getElementById('tCut').onclick=function(){cut=!cut;this.classList.toggle('on',cut);setCut();};
+document.getElementById('tRot').onclick=function(){controls.autoRotate=!controls.autoRotate;this.classList.toggle('on',controls.autoRotate);};
+document.getElementById('tHome').onclick=()=>{camera.position.copy(HOME);controls.target.set(0,0,0);};
+
+let SW=1,SH=1;
+function resize(first){
+  const r=stage.getBoundingClientRect(); SW=Math.max(100,r.width); SH=Math.max(100,r.height);
+  renderer.setSize(SW,SH,false); camera.aspect=SW/SH; camera.updateProjectionMatrix();
+  const u=SH*renderer.getPixelRatio()/(2*Math.tan(camera.fov*Math.PI/360));
+  if(first){HOME.set(0,3.1,9.2).multiplyScalar(Math.max(1,1.75/camera.aspect)); camera.position.copy(HOME);}
+}
+new ResizeObserver(()=>resize(false)).observe(stage); resize(true);
+
+function updateParticles(){}
+function render3D(){
+  fillTex(hotT,TX0,TX1,s=>at(R.Th,s));
+  fillTex(wallT,TX0,TX1,s=>(s<0||s>1)?at(R.Th,s):(at(R.Th,s)+at(R.Tc,s))/2);
+  fillTex(coldT,SX0,SX1,s=>at(R.Tc,s));
+  const counter=S.cf===1;
+  [[nozzles[0],counter,R.Tc[0]],[nozzles[1],!counter,R.Tc[N]]].forEach(([n,out,T])=>{
+    const c=LUT[ci(T)];n.fl.material.color.setRGB(c[0]/255,c[1]/255,c[2]/255);
+    n.ar.rotation.z=out?0:Math.PI;
+  });
+  setWaterUniforms();controls.update(); renderer.render(scene,camera);
+  putLabel(LB.hi,'고온 입구',R.Th[0],TX0+.1,rO+.3,0,SW,SH);
+  putLabel(LB.ho,'고온 출구',R.Th[N],TX1-.1,rO+.3,0,SW,SH);
+  putLabel(LB.cl,counter?'저온 출구':'저온 입구',R.Tc[0],nozzles[0].x,2.45,0,SW,SH);
+  putLabel(LB.cr,counter?'저온 입구':'저온 출구',R.Tc[N],nozzles[1].x,2.45,0,SW,SH);
+}
+
+function chartFrame(ctx,W,H,title,pad){
+  ctx.clearRect(0,0,W,H);
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#fff');g.addColorStop(1,'#fff');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#111418';ctx.font='700 13px "Malgun Gothic",system-ui';ctx.textAlign='left';ctx.fillText(title,pad.l,18);
+  ctx.strokeStyle='rgba(17,20,24,.07)';ctx.lineWidth=1;ctx.fillStyle='#6b7280';ctx.font='10.5px "Segoe UI",system-ui';ctx.textAlign='right';
+  for(let T=0;T<=100;T+=20){
+    const y=pad.t+(1-T/100)*(H-pad.t-pad.b);
+    ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(W-pad.r,y);ctx.stroke();
+    ctx.fillText(T+'°',pad.l-6,y+3.5);
+  }
+}
+function renderProf(){
+  const {ctx,W,H}=setup(document.getElementById('prof'));
+  const pad={l:38,r:16,t:30,b:30};
+  chartFrame(ctx,W,H,'축방향 온도 분포',pad);
+  const X=s=>pad.l+s*(W-pad.l-pad.r), Y=T=>pad.t+(1-T/100)*(H-pad.t-pad.b);
+  // 두 곡선 사이 영역 (구동력 ΔT)
+  ctx.beginPath();
+  for(let i=0;i<=N;i++){const x=X(i/N);i?ctx.lineTo(x,Y(R.Th[i])):ctx.moveTo(x,Y(R.Th[i]));}
+  for(let i=N;i>=0;i--)ctx.lineTo(X(i/N),Y(R.Tc[i]));
+  ctx.closePath();
+  const fg=ctx.createLinearGradient(0,pad.t,0,H-pad.b);fg.addColorStop(0,'rgba(255,122,69,.28)');fg.addColorStop(1,'rgba(61,182,255,.22)');
+  ctx.fillStyle=fg;ctx.fill();
+  const line=(arr,c)=>{ctx.beginPath();for(let i=0;i<=N;i++){const x=X(i/N);i?ctx.lineTo(x,Y(arr[i])):ctx.moveTo(x,Y(arr[i]));}
+    ctx.strokeStyle=c;ctx.lineWidth=2.6;ctx.lineJoin='round';ctx.shadowColor=c;ctx.shadowBlur=0;ctx.stroke();ctx.shadowBlur=0;};
+  line(R.Th,'#ea580c');line(R.Tc,'#2563eb');
+  // 끝점
+  [[0,R.Th[0],'#ea580c'],[1,R.Th[N],'#ea580c'],[0,R.Tc[0],'#2563eb'],[1,R.Tc[N],'#2563eb']].forEach(([s,T,c])=>{
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(X(s),Y(T),3.6,0,6.283);ctx.fill();
+    ctx.strokeStyle=c;ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle=c;ctx.font='bold 11px "Segoe UI"';ctx.textAlign=s?'right':'left';ctx.fillText(T.toFixed(1),X(s)+(s?-7:7),Y(T)-8);
+  });
+  ctx.fillStyle='#6b7280';ctx.font='10.5px "Segoe UI"';ctx.textAlign='left';ctx.fillText('0 m',pad.l,H-10);
+  ctx.textAlign='center';ctx.fillText((D.L/2).toFixed(1)+' m',(pad.l+W-pad.r)/2,H-10);
+  ctx.textAlign='right';ctx.fillText(D.L.toFixed(1)+' m',W-pad.r,H-10);
+  ctx.textAlign='right';ctx.fillStyle='#ea580c';ctx.fillText('— 고온수',W-pad.r-60,18);ctx.fillStyle='#2563eb';ctx.fillText('— 저온수',W-pad.r,18);
+}
+const hist=[];
+function renderHist(){
+  const {ctx,W,H}=setup(document.getElementById('hist'));
+  const pad={l:38,r:16,t:30,b:30};
+  chartFrame(ctx,W,H,'출구 온도 실시간 추이 (최근 30초)',pad);
+  const X=i=>pad.l+i/299*(W-pad.l-pad.r), Y=T=>pad.t+(1-T/100)*(H-pad.t-pad.b);
+  const off=300-hist.length;
+  const line=(key,c,dash,w)=>{
+    if(hist.length<2)return;
+    ctx.beginPath();hist.forEach((h,i)=>{const x=X(i+off),y=Y(h[key]);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+    ctx.setLineDash(dash);ctx.strokeStyle=c;ctx.lineWidth=w;ctx.stroke();ctx.setLineDash([]);};
+  line('thi','rgba(234,88,12,.45)',[4,4],1.2);line('tci','rgba(37,99,235,.45)',[4,4],1.2);
+  ctx.shadowBlur=0;ctx.shadowColor='#ea580c';line('tho','#ea580c',[],2.4);
+  ctx.shadowColor='#2563eb';line('tco','#2563eb',[],2.4);ctx.shadowBlur=0;
+  ctx.fillStyle='#6b7280';ctx.font='10.5px "Segoe UI"';ctx.textAlign='left';ctx.fillText('-30s',pad.l,H-10);
+  ctx.textAlign='center';ctx.fillText('-15s',(pad.l+W-pad.r)/2,H-10);ctx.textAlign='right';ctx.fillText('지금',W-pad.r,H-10);
+  ctx.fillStyle='#ea580c';ctx.fillText('— 고온 출구',W-pad.r-70,18);ctx.fillStyle='#2563eb';ctx.fillText('— 저온 출구',W-pad.r,18);
+}
+
+/* ============================ 시뮬레이션 루프 ============================ */
+let last=performance.now(), histAcc=0, quantaAcc=0, kpiAcc=0;
+function step(dt){
+  // 값 부드럽게 추종 (운전 조건을 바꿔도 순간이동하지 않고 변화 과정이 보임)
+  const f=1-Math.exp(-dt/0.45);
+  for(const k in S) D[k]+=(S[k]-D[k])*f;
+  const p={Thi:D.Thi,Tci:D.Tci,mh:D.mh,mc:D.mc,L:D.L,Rf:D.Rf*1e-4};
+  const t=D.cf;
+  R=blend(t>=0.999?null:solve(p,false),t<=0.001?null:solve(p,true),t);
+}
+function updateKPI(){
+  const v={tho:R.Tho,tco:R.Tco,q:R.Q/1000,eps:R.eps*100,ntu:R.NTU,lmtd:R.LMTD,ua:R.UA,u:R.U};
+  KP.forEach(k=>{document.getElementById('k_'+k[0]).innerHTML=v[k[0]].toFixed(k[3])+`<i>${k[2]}</i>`;});
+  document.getElementById('note').innerHTML=
+    `검산: <code>Q = UA·LMTD</code> = ${(R.UA*R.LMTD/1000).toFixed(2)} kW, `+
+    `<code>Q = ε·Cmin·ΔTin</code> = ${(R.Q/1000).toFixed(2)} kW.<br>`+
+    `열용량비 Cr = ${R.Cr.toFixed(2)}. 길이를 늘려도 NTU가 커질수록 효율 ε 증가폭이 줄어드는(수확체감) 것을 확인해 보세요.`;
+}
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  step(dt);
+  const mdt=paused?0:dt; simT+=mdt;
+  updateWater(mdt);updateParticles(mdt);
+  if(!paused){histAcc+=dt;while(histAcc>=0.1){histAcc-=0.1;hist.push({tho:R.Tho,tco:R.Tco,thi:D.Thi,tci:D.Tci});if(hist.length>300)hist.shift();}}
+  kpiAcc+=dt; if(kpiAcc>0.1){kpiAcc=0;updateKPI();}
+  render3D();renderProf();renderHist();
+  requestAnimationFrame(frame);
+}
+step(1);
+if(/[?&]cut/.test(location.search))document.getElementById("tCut").click();
+for(let i=0;i<200;i++) hist.push({tho:R.Tho,tco:R.Tco,thi:D.Thi,tci:D.Tci});
+updateKPI();
+requestAnimationFrame(frame);
+</script>
+<!-- LAP MATE: hide the duplicate top bar when embedded and report the height to the app. -->
+<style>.embedded body{min-height:0}.embedded .top{display:none}.embedded .wrap{padding:0;max-width:none}.embedded .charts{grid-template-columns:1fr}</style>
+<script>
+if(window.parent!==window){
+  document.documentElement.classList.add('embedded');
+  const box=document.getElementById('app');
+  new ResizeObserver(()=>parent.postMessage({lapSimHeight:box.offsetHeight},'*')).observe(box);
+}
+</script>
+</body>
+</html>
