@@ -107,7 +107,7 @@ function adCalcPage(){
  groupTabs()+'<h2 class="lin-title">평형 농도와 흡착량 · '+esc(g.name)+adTemp(g)+'</h2><div class="section">'+adSheet(AD_HEAD1,adTable1(r))+'</div>'+
  '<h2 class="lin-title">등온식 좌표</h2><div class="section">'+adSheet(AD_HEAD2,adTable2(r))+'</div>'+
  '<h2 class="lin-title">온도에 따른 흡착 상수</h2><div class="section">'+adConstants()+'</div>'+
- '<h2 class="lin-title">계산 과정</h2><details class="formula-details" open><summary><strong>'+esc(g.name)+'</strong></summary><div class="theory-body">'+adFormulas(g).map(t=>'<div class="formula-line">'+adSub(esc(t))+'</div>').join('')+'</div></details>';
+ '<h2 class="lin-title">계산 과정</h2><details class="formula-details"><summary><strong>'+esc(g.name)+'</strong></summary><div class="theory-body">'+adFormulas(g).map(t=>'<div class="formula-line">'+adSub(esc(t))+'</div>').join('')+'</div></details>';
 }
 const AD_STYLE=[['#202124','circle'],['#CF5C28','triangle'],['#0057FF','circle'],['#297652','triangle']];
 function adPlot(kind){

@@ -86,7 +86,7 @@ const kitSub=s=>s.replace(/_\{([^}]+)\}/g,'<sub>$1</sub>');
 function kitCalcPage(){
  const def=kitDef(),g=activeGroup();
  E('workspace').innerHTML=header('결과 산출',action('계산식 복사','copy-formulas')+action('결과표 CSV','results-csv'))+groupTabs()+kSheets(def.results(g,kitCalc(),project.spec))+kSheets(kitSummary())+
- '<h2 class="lin-title">계산 과정</h2><details class="formula-details" open><summary><strong>'+esc(g.name)+'</strong></summary><div class="theory-body">'+kitFormulas(g).map(t=>'<div class="formula-line">'+kitSub(esc(t))+'</div>').join('')+'</div></details>';
+ '<h2 class="lin-title">계산 과정</h2><details class="formula-details"><summary><strong>'+esc(g.name)+'</strong></summary><div class="theory-body">'+kitFormulas(g).map(t=>'<div class="formula-line">'+kitSub(esc(t))+'</div>').join('')+'</div></details>';
 }
 
 /* ── 데이터 분석 ── */

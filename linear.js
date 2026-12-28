@@ -168,7 +168,7 @@ function linCalcPage(){
  E('workspace').innerHTML=header('결과 산출',action('계산식 복사','copy-formulas')+action('결과표 CSV','results-csv'))+groupTabs()+
  '<h2 class="lin-title">실험 결과 테이블</h2><div class="section">'+linSheet(g)+'</div>'+
  
- '<h2 class="lin-title">계산 과정</h2><details class="formula-details" open><summary><strong>'+esc(g.name)+' · 평균</strong></summary><div class="theory-body">'+linFormulas(g).map(l=>'<div class="formula-line">'+linSub(esc(l))+'</div>').join('')+'</div></details>'+
+ '<h2 class="lin-title">계산 과정</h2><details class="formula-details"><summary><strong>'+esc(g.name)+' · 평균</strong></summary><div class="theory-body">'+linFormulas(g).map(l=>'<div class="formula-line">'+linSub(esc(l))+'</div>').join('')+'</div></details>'+
  '<p class="notice">표시값은 반올림한 값이며 내부 계산은 원정밀도를 유지합니다. 1 kcal/(m·h·°C) = 1.163 W/(m·K).</p>';
 }
 function linVerifyPage(){
@@ -191,11 +191,13 @@ function linVerifyPage(){
 }
 function linExportPage(){E('workspace').innerHTML=header('내보내기')+groupTabs()+'<div class="export-list">'+[['원자료','전체 그룹의 측정값 · 원문 정밀도 유지','CSV 다운로드','raw-csv'],['계산 결과표','전체 그룹의 계산 결과 · 표시 기준 적용','CSV 다운로드','results-csv'],['계산 과정','선택 그룹의 계산식 및 대입 과정','텍스트 복사','copy-formulas'],['계산 과정','선택 그룹의 계산식 및 대입 과정','TXT 다운로드','formula-txt'],['그래프','데이터 분석 화면의 금속 비교 그래프','데이터 분석','page'],['프로젝트','프로젝트 전체 데이터 백업','JSON 백업','backup']].map(([t,n,b,a])=>'<div class="export-row"><div><strong>'+t+'</strong><p class="note">'+n+'</p></div>'+action(b,a,'',a==='page'?'data-page="graph"':'')+'</div>').join('')+'</div>'}
 function linTheoryPage(){
+ const frac=(n,d)=>'<span class="frac"><span>'+n+'</span><span>'+d+'</span></span>';
+ const R='<sub>R</sub>',X='<sub>X</sub>',a='<sub>a</sub>',b='<sub>b</sub>';
  const list=[
- ['푸리에 법칙','q = −kA dt/dL','q: 전열량, k: 열전도율, A: 단면적. 정상상태 1차원 전도에서 q = kAΔt/ΔL 입니다. 열전도율의 온도 의존성은 k = k₀(1 + at)로 근사합니다.'],
- ['비교법','k<sub>X</sub> = (Δt<sub>R</sub>/Δt<sub>X</sub>)(L<sub>X</sub>/L<sub>R</sub>)k<sub>R</sub>','같은 열량이 기준봉과 시편을 차례로 통과하고 단면적이 같다고 가정합니다.'],
- ['접촉저항','R′ = 2R₀ + R','시편 양면의 접촉저항 R₀가 겉보기 저항에 더해집니다.'],
- ['두 두께법','k = (L<sub>b</sub> − L<sub>a</sub>)/(L<sub>b</sub>/k<sub>b</sub>′ − L<sub>a</sub>/k<sub>a</sub>′)','두 시편의 접촉저항이 같다고 가정하면 두 겉보기 저항의 차에서 R₀가 소거됩니다.']
+ ['푸리에 법칙','q = −kA '+frac('dt','dL'),'q: 전열량, k: 열전도율, A: 단면적. 정상상태 1차원 전도에서는 q = kAΔt/L 입니다. 열전도율의 온도 의존성은 k = k₀(1 + at)로 근사합니다.'],
+ ['비교법: 겉보기 열전도율','k′ = k'+R+' × '+frac('Δt'+R,'Δt'+X)+' × '+frac('L'+X,'L'+R),'기준봉(R)과 시편(X)에는 같은 열량이 흐르고 단면적이 같습니다. 그래서 열전도율을 아는 기준봉의 온도차와 비교하면 시편의 값을 구할 수 있습니다. 측정한 시편 온도차에는 접촉면의 온도 강하가 섞여 있으므로, 여기서 나온 값은 겉보기 열전도율 k′입니다.'],
+ ['접촉저항','R′ = '+frac('L','k′A')+' = '+frac('L','kA')+' + 2R₀','시편 양면에는 접촉저항 R₀가 있습니다. 측정되는 겉보기 저항 R′은 시편 자체의 저항에 2R₀를 더한 값이라, k′은 실제 열전도율 k보다 작게 나옵니다.'],
+ ['두께가 다른 두 시편으로 접촉저항 없애기','k = '+frac('L'+a+' − L'+b,frac('L'+a,'k′'+a)+' − '+frac('L'+b,'k′'+b)),'같은 재질이고 두께만 다른 시편 a(4 mm), b(2 mm)를 잽니다. 두 시편의 접촉저항이 같다고 보면 R′a − R′b를 계산할 때 2R₀가 사라져, 실제 열전도율 k를 구할 수 있습니다.']
  ];
  E('workspace').innerHTML=header('실험 이론')+'<div class="theory-list">'+list.map(([t,f,b])=>'<details class="formula-details"><summary><h2>'+t+'</h2><span class="formula-line">'+f+'</span></summary><div class="theory-body">'+esc(b)+'</div></details>').join('')+'</div>';
 }
