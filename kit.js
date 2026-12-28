@@ -114,12 +114,20 @@ function kitTheoryPage(){E('workspace').innerHTML=header('실험 이론')+'<div 
 function kitSimPage(){
  const def=kitDef(),g=activeGroup();
  if(kitSim.group!==g.id)kitSim={group:g.id,v:Object.fromEntries(def.sim.fields.map(([k,,,d])=>[k,String(d)]))};
- E('workspace').innerHTML=header('시뮬레이터',action('처음 값으로','sim-reset'))+groupTabs()+'<div class="sim-placeholder" id="sim-slot"><strong>3D 구동 모델 자리</strong><span class="note">모델 코드를 받으면 이 칸에 연결합니다.</span></div>'+
+ E('workspace').innerHTML=header('시뮬레이터',action('처음 값으로','sim-reset'))+groupTabs()+(def.model3d?'<iframe class="sim-frame" id="kit-sim-frame" src="'+def.model3d.src+'" title="'+def.name+' 3D 모형"></iframe>':'<div class="sim-placeholder" id="sim-slot"><strong>3D 구동 모델 자리</strong><span class="note">모델 코드를 받으면 이 칸에 연결합니다.</span></div>')+
  '<h2 class="lin-title">'+esc(def.sim.title)+'</h2><div class="flow-set">'+def.sim.fields.map(([k,l,u])=>'<label class="field">'+esc(l)+' <input class="number" type="number" step="any" data-ksim="'+k+'" value="'+esc(kitSim.v[k])+'"> <span class="unit">'+esc(u)+'</span></label>').join('')+'</div><div id="kit-sim-output"></div>';
+ E('kit-sim-frame')?.addEventListener('load',kitSend3d);
  kitSimOutput();
 }
+function kitSend3d(){
+ const def=kitDef(),frame=E('kit-sim-frame');if(!frame||!def?.model3d)return;
+ const v=Object.fromEntries(Object.entries(kitSim.v).map(([k,x])=>[k,N(x)]));
+ frame.contentWindow.postMessage(def.model3d.message(v,project.spec),'*');
+}
+addEventListener('message',e=>{const f=E('kit-sim-frame'),h=e.data?.lapKitHeight;if(f&&e.source===f.contentWindow&&Number.isFinite(h)&&h>0)f.style.height=Math.ceil(h)+'px'});
 function kitSimOutput(){
  const def=kitDef(),g=activeGroup(),v=Object.fromEntries(Object.entries(kitSim.v).map(([k,x])=>[k,N(x)]));
+ kitSend3d();
  const out=Object.values(v).every(valid)?def.sim.run(v,g,kitCalc(),project.spec):null;
  if(!out){activePlot=null;E('kit-sim-output').innerHTML='<div class="empty">'+esc(def.sim.empty||'입력값과 실험 데이터를 확인하세요.')+'</div>';return}
  E('kit-sim-output').innerHTML='<div class="plot-grid"><figure>'+out.svg+'</figure><div class="plot-side"><h2>예측</h2>'+linTable(['항목','값'],out.rows.map(([l,x])=>linRow(esc(l),[esc(String(x))])))+'</div></div><p class="notice">'+esc(def.sim.note)+'</p>';

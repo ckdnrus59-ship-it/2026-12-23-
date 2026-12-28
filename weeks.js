@@ -73,6 +73,8 @@ kitModule({
  },
  theory:[['Fick 제1법칙','N<sub>A</sub> = −D<sub>AB</sub> dC<sub>A</sub>/dz','확산 플럭스는 농도 기울기에 비례합니다.'],['기체 확산 (모세관 증발)','z<sub>t</sub>² − z<sub>0</sub>² = 2cDMy<sub>A1</sub>t/(ρ y<sub>B,lm</sub>)','z² 변화를 시간에 대해 그리면 직선이 되고 기울기에서 D를 구합니다.'],['Fuller 추산식','D ∝ T^1.75 / [P(Σv_A^1/3 + Σv_B^1/3)²]','문헌 실험값이 없는 온도에서 기체 확산계수를 추산합니다. 확산 부피는 아세톤 66.86, 공기 20.1을 사용합니다.'],['액체 확산 (모세관 셀)','D = V x (dk/dt) / (C_M C π r² N)','바깥 증류수의 전도도 증가 속도로 NaCl이 빠져나온 속도를 구합니다.']],
  sources:[['Fuller 식과 확산 부피: University of Michigan, Elements of CRE 14장 예제','https://websites.umich.edu/~elements/7e/14chap/summary-example1.html'],['NaCl 확산계수(약 1.48×10⁻⁵ cm²/s, 원문 수치 확인 필요): Vitagliano & Lyons, J. Am. Chem. Soc. 78, 1549 (1956)','https://doi.org/10.1021/ja01589a011']],
+ /* 3D model: gets the same slope as the prediction below. */
+ model3d:{src:'sim3d-diffusion.html',message:(v,s)=>{const p=valid(v.T)?dfProps(v.T,s):null,ok=p&&v.z0>0&&v.t>0;return {lapDiffusion:ok?{temp:v.T,z0:v.z0,t:v.t,k:2*p.cM*p.D*p.y/(p.rhoM*p.ylm)*60,ps:p.pv,y:p.y}:null}}},
  sim:{title:'액면 위치 예측',fields:[['T','온도','℃',39],['z0','처음 위치','mm',18.57],['t','시간','min',50]],
   run:(v,g,r,s)=>{const p=dfProps(v.T,s);if(!p||!(v.z0>0&&v.t>0))return null;const k=2*p.cM*p.D*p.y/(p.rhoM*p.ylm)*60,z=t=>Math.sqrt((v.z0/10)**2+k*t)*10;
    return {svg:drawChart({series:[kCurve(0,'예측',Array.from({length:40},(_,i)=>({x:v.t*i/39,y:z(v.t*i/39)}))),kSeries(1,'실험',r.gas.map(q=>({x:q[0],y:q[1]})))],xLabel:'시간 (min)',yLabel:'액면 위치 (mm)'}),rows:[['증기압 (mmHg)',kNum(p.pv,1)],['D 추산 (cm²/s)',kNum(p.D)],[v.t+'분 뒤 위치 (mm)',kNum(z(v.t),2)]]}},
