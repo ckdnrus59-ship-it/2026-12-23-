@@ -28,7 +28,16 @@ function calculate(mode,key,spec){
  return {ok:true,avg,vh,vc,mh,mc,hi,ho,ci,co,qh,qc,q,d1,d2,lm,Ui:q/(p.Ai*lm),Uo:q/(p.Ao*lm),U:q/(p.Am*lm),p,imbalance:Math.abs(qh-qc)/q*100};
 }
 // epsilon–NTU model. Assumes constant properties, same geometry, no external heat loss.
-
+function predict({hi,ci,vh,vc,U},key,p){
+ if(!p||![hi,ci,vh,vc,U].every(valid)||hi<=ci||ci<0||hi>=100||vh<=0||vc<=0||U<=0)return null;
+ const Ch=vh*p.rho*p.cp/60,Cc=vc*p.rho*p.cp/60,Cmin=Math.min(Ch,Cc),Cmax=Math.max(Ch,Cc),Cr=Cmin/Cmax,NTU=U*p.Am/Cmin;
+ let eps;
+ if(key==='parallel')eps=-Math.expm1(-NTU*(1+Cr))/(1+Cr);
+ else if(Math.abs(1-Cr)<1e-8)eps=NTU/(1+NTU);
+ else{let e=Math.exp(-NTU*(1-Cr));eps=(1-e)/(1-Cr*e)}
+ const q=eps*Cmin*(hi-ci),ho=hi-q/Ch,co=ci+q/Cc;
+ return {hi,ho,ci,co,q,U,eps,NTU,lm:lmtd(hi-(key==='counter'?co:ci),ho-(key==='counter'?ci:co))};
+}
 function safeProject(raw){
  if(!raw||raw.module!=='heat'||raw.version!==1||typeof raw.name!=='string'||!raw.name.trim()||!Array.isArray(raw.groups)||!raw.groups.length||raw.groups.length>80)return null;
  const rawVal=x=>typeof x==='string'&&x.length<100?x:typeof x==='number'&&valid(x)?String(x):'';
@@ -235,22 +244,36 @@ function renderTheory(){
  ['전열면적','A = πDL','D: m, L: m, A: m². 내표면 Aᵢ, 외표면 Aₒ를 계산합니다. 이 실험의 평균면적은 (Aᵢ + Aₒ)/2입니다.'],
  ['대수평균온도차','<math xmlns="http://www.w3.org/1998/Math/MathML"><msub><mi>ΔT</mi><mi>lm</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>ΔT</mi><mn>1</mn></msub><mo>−</mo><msub><mi>ΔT</mi><mn>2</mn></msub></mrow><mrow><mi>ln</mi><mo>(</mo><msub><mi>ΔT</mi><mn>1</mn></msub><mo>/</mo><msub><mi>ΔT</mi><mn>2</mn></msub><mo>)</mo></mrow></mfrac></math>','향류: ΔT₁ = T₁ − t₁, ΔT₂ = T₂ − t₂. 병류: ΔT₁ = T₁ − t₂, ΔT₂ = T₂ − t₁. 양 끝의 차가 모두 양수여야 하며, 두 값이 같을 때 극한은 동일 온도차입니다.'],
  ['총괄전열계수','<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>U</mi><mo>=</mo><mfrac><mover><mi>q</mi><mo>¯</mo></mover><mrow><mi>A</mi><msub><mi>ΔT</mi><mi>lm</mi></msub></mrow></mfrac></math>','U: W/(m²·K), A: m². 동일한 면적 기준으로 실험 결과를 비교합니다.'],
- ['시뮬레이션 모델','q = ε C<sub>min</sub>(T₁ − t₂)','시뮬레이터는 ε–NTU법을 쓰는 학습용 모델입니다. 실험 장치 규격과 선택한 조의 측정값을 불러오고 실험에서 추정한 U를 사용합니다. 실험값이 없으면 U를 유량에 따른 대류계수 식으로 추정합니다.']
+ ['시뮬레이션 모델','q = ε C<sub>min</sub>(T₁ − t₂)','C = ṁCₚ, NTU = UAₘ/Cmin. ε–NTU 관계는 흐름 방향별로 계산합니다. 정상상태, 일정 물성, 일정 U와 외부 열손실 없음 가정. 추정한 U를 고정하는 조건부 예측이며 독립적인 이론 검증값이 아닙니다.']
  ];
  E('workspace').innerHTML=header('실험 이론')+'<div class="theory-list">'+list.map(([title,formula,body])=>'<details class="formula-details"><summary><h2>'+title+'</h2><span class="formula-line">'+formula+'</span></summary><div class="theory-body">'+esc(body)+'</div></details>').join('')+'</div>';
 }
 function renderSim(){
- E('workspace').innerHTML=header('시뮬레이터')+groupTabs()+'<iframe class="sim-frame" id="sim-frame" src="sim3d.html" title="이중관식 열교환기 3D 시뮬레이터"></iframe>';
- const data=simData(),f=E('sim-frame');
- f.addEventListener('load',()=>f.contentWindow.postMessage({lapSim:data},'*'));
+ const r=result(simMode);
+ if(!simState&&project.simulations?.[activeGroup().id+'-'+simMode])simState=clone(project.simulations[activeGroup().id+'-'+simMode]);
+ if(!simState&&r.ok)simState={hi:String(r.hi),ci:String(r.ci),vh:String(r.vh),vc:String(r.vc),U:String(r.U)};
+ const s=simState||{hi:'',ci:'',vh:'',vc:'',U:''};
+ E('workspace').innerHTML=header('시뮬레이터',action('실험값으로 복원','sim-reset'))+groupTabs()+'<div class="chart-controls"><label>흐름 <select id="sim-mode">'+Object.keys(MW).map(k=>option(MW[k],k,simMode)).join('')+'</select></label><span class="note">실험 조건 기준 · 원자료와 별도</span></div><div class="sim-fields">'+[['hi','온수 입구','°C'],['ci','냉수 입구','°C'],['vh','온수 유량','L/min'],['vc','냉수 유량','L/min'],['U','고정 U','W/(m²·K)']].map(([k,l,u])=>'<label>'+l+' <input class="number" data-sim="'+k+'" type="number" step="any" value="'+val(s[k]===''?'':valid(N(s[k]))?Number(N(s[k]).toPrecision(k==='hi'||k==='ci'?4:3)):s[k])+'"> <span class="unit">'+u+'</span></label>').join('')+'</div><p class="note">실험 추정 U와 일정 물성값을 고정하는 ε–NTU 모델. 변수 변경은 원자료에 반영되지 않습니다.</p><iframe class="sim-frame" id="sim-frame" src="sim3d.html" title="이중관식 열교환기 3D 모형"></iframe><div class="sim-output" id="sim-output"></div>';
+ E('sim-frame').addEventListener('load',send3d);
+ updateSim();
 }
-/* Apparatus values and the selected group's averages, sent to the 3D simulator. */
-function simData(){
- const p=specValues(project.spec),runs={};
- Object.keys(MW).forEach(k=>{const r=result(k);if(r.ok)runs[k]={hi:r.hi,ci:r.ci,ho:r.ho,co:r.co,vh:r.vh,vc:r.vc,U:r.U}});
- return {...(p?{di:p.di,do:p.do,L:p.L,cp:p.cp,density:p.rho}:{density:1}),runs};
-}
+/* The 3D box is sim3d.html; it stays loaded while the inputs change. */
+let sim3dData={valid:false};
+function send3d(){E('sim-frame')?.contentWindow.postMessage({lapSim:sim3dData},'*')}
 addEventListener('message',e=>{const f=E('sim-frame'),h=e.data?.lapSimHeight;if(f&&e.source===f.contentWindow&&Number.isFinite(h)&&h>0)f.style.height=Math.ceil(h)+'px'});
+function updateSim(){
+ if(!simState)simState={hi:'',ci:'',vh:'',vc:'',U:''};
+ const r=result(simMode),p=specValues(project.spec),pred=predict(Object.fromEntries(Object.entries(simState).map(([k,v])=>[k,N(v)])),simMode,p);
+ sim3dData=pred?{valid:true,counter:simMode==='counter',hi:pred.hi,ci:pred.ci,vh:N(simState.vh),vc:N(simState.vc),U:N(simState.U),di:p.di,do:p.do,L:p.L,cp:p.cp,density:p.rho}:{valid:false};
+ send3d();
+ if(!pred){E('sim-output').innerHTML='<div class="empty">유효한 시뮬레이션 조건을 입력하면 출구 온도와 예측 그래프가 표시됩니다.</div>';return}
+ const c=simMode==='counter'?[r.co,r.ci]:[r.ci,r.co],pc=simMode==='counter'?[pred.co,pred.ci]:[pred.ci,pred.co];
+ const series=[
+ ...(r.ok?[{label:'실험 온수',color:'#202124',connect:true,points:[{x:0,y:r.hi},{x:1,y:r.ho}]},{label:'실험 냉수',color:'#777777',shape:'triangle',connect:true,points:[{x:0,y:c[0]},{x:1,y:c[1]}]}]:[]),
+ {label:'예측 온수',color:'#CF5C28',connect:true,points:[{x:0,y:pred.hi},{x:1,y:pred.ho}]},{label:'예측 냉수',color:'#0057FF',shape:'triangle',connect:true,points:[{x:0,y:pc[0]},{x:1,y:pc[1]}]}
+ ];
+ E('sim-output').innerHTML='<div class="plot-grid"><figure>'+drawChart({series,xLabel:'온수 흐름 방향 (x/L)',yLabel:'온도 (°C)',xForce:[0,1,.25]})+'<figcaption class="note">끝점 비교이며 중간 구간 연결선은 안내선입니다.</figcaption></figure><div class="plot-side"><h2>실험 / 예측</h2><table class="result-table"><thead><tr><th>항목</th><th>실험</th><th>예측</th></tr></thead><tbody>'+[['온수 출구 (°C)','ho',fmtTemp],['냉수 출구 (°C)','co',fmtTemp],['전열량 (kW)','q',fmtQ],['LMTD (K)','lm',fmtTemp]].map(([t,k,f])=>'<tr><td>'+t+'</td><td>'+(r.ok?f(r[k]):'—')+'</td><td>'+f(pred[k])+'</td></tr>').join('')+'</tbody></table></div></div>';
+}
 function renderExport(){E('workspace').innerHTML=header('내보내기')+groupTabs()+'<div class="export-list">'+[['원자료','전체 프로젝트의 측정값 · 원문 정밀도 유지','CSV 다운로드','raw-csv'],['계산 결과표','전체 실험의 계산 결과 · 표시 기준 적용','CSV 다운로드','results-csv'],['계산 과정','선택 그룹의 계산식 및 대입 과정','텍스트 복사','copy-formulas'],['계산 과정','선택 그룹의 계산식 및 대입 과정','TXT 다운로드','formula-txt'],['그래프','데이터 분석 화면에서 PNG / SVG 개별 내보내기','데이터 분석','page'],['프로젝트','프로젝트 전체 데이터 백업','JSON 백업','backup']].map(([t,n,b,a])=>'<div class="export-row"><div><strong>'+t+'</strong><p class="note">'+n+'</p></div>'+action(b,a,'',a==='page'?'data-page="graph"':'')+'</div>').join('')+'</div><p class="notice">한글·Word에서 붙여넣을 수 있는 평문 수식입니다. HWP 고유 편집 수식으로의 변환은 별도로 검증해야 합니다.</p>'}
 function csvCell(v){let s=String(v??'');if(/^[=+@-]/.test(s)&&!/^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
 function csv(rows){return '\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')}
@@ -274,7 +297,7 @@ document.addEventListener('click',e=>{
   case 'add-row':{let mode=b.dataset.mode,m=activeGroup().modes[mode];if(m.rows.length>=200){notify('회차는 최대 200개까지 지원합니다.');break}m.rows.push(['','','','']);save();render();document.querySelector('[data-mode="'+mode+'"][data-row="'+(m.rows.length-1)+'"][data-col="0"]').focus();break}
   case 'remove-row':{let m=activeGroup().modes[b.dataset.mode];if(m.rows.length>1&&confirm('마지막 회차를 삭제할까요?')){m.rows.pop();save();render()}break}
   case 'copy-formulas':copyFormula();break;case 'formula-txt':exportFile(safeName(project.name)+'_formulas.txt',formulaText());break;case 'raw-csv':rawCSV();break;case 'results-csv':resultsCSV();break;
-  case 'graph-png':graphExport(true);break;case 'graph-svg':graphExport(false);break;
+  case 'graph-png':graphExport(true);break;case 'graph-svg':graphExport(false);break;case 'sim-reset':simState=null;if(project.simulations)delete project.simulations[activeGroup().id+'-'+simMode];save();renderSim();break;
  }
 });
 E('home-btn').addEventListener('click',home);
@@ -283,13 +306,14 @@ document.addEventListener('input',e=>{
  if(t.hasAttribute('data-spec')){project.spec[t.dataset.spec]=t.value;afterEdit()}
  else if(t.hasAttribute('data-flow')){const [mode,key]=t.dataset.flow.split('-');activeGroup().modes[mode][key]=t.value;afterEdit()}
  else if(t.hasAttribute('data-row')){activeGroup().modes[t.dataset.mode].rows[Number(t.dataset.row)][Number(t.dataset.col)]=t.value;afterEdit()}
+ else if(t.hasAttribute('data-sim')){if(!simState)simState={};simState[t.dataset.sim]=t.value;project.simulations??={};project.simulations[activeGroup().id+'-'+simMode]=clone(simState);save();updateSim()}
 });
 document.addEventListener('change',e=>{
  let t=e.target;if(t.hasAttribute('data-display')){project.spec[t.dataset.display]=Number(t.value);afterEdit()}
  if(t.id==='chart-mode'){chartMode=t.value;graphControls();graphContent()}
  if(t.id==='profile-mode'){profileMode=t.value;graphContent()}
  if(t.id==='xmetric'){xMetric=t.value;graphContent()}if(t.id==='ymetric'){yMetric=t.value;graphContent()}if(t.id==='filter'){flowFilter=t.value;graphContent()}
- if(['chart-mode','profile-mode','xmetric','ymetric','filter'].includes(t.id))save()
+ if(t.id==='sim-mode'){simMode=t.value;simState=null;renderSim()}if(['chart-mode','profile-mode','xmetric','ymetric','filter','sim-mode'].includes(t.id))save()
 });
 document.addEventListener('focusin',e=>{if(e.target.matches('input[type=number]'))e.target.select()});
 document.addEventListener('pointerup',e=>{if(e.target.matches('input[type=number]')&&document.activeElement===e.target){/* Preserve select-on-focus for mouse click. */if(e.target.dataset.fresh!=='1'){e.preventDefault();e.target.select();e.target.dataset.fresh='1'}}});
