@@ -188,6 +188,8 @@ kitModule({
  },
  theory:[['재결정','온도에 따른 용해도 차이','뜨거운 용매에 녹인 뒤 식혀서 원하는 물질만 다시 석출시킵니다.'],['용매의 조건','뜨거울 때 잘 녹고 차가울 때 안 녹음','정제할 물질과 반응하지 않고, 불순물은 차가워도 녹아 있거나 뜨거워도 녹지 않아야 합니다. 끓는점이 낮으면 건조가 쉽습니다.'],['냉각 속도','천천히: 큰 결정 / 빠르게: 작은 결정','너무 빠르면 작은 결정이 생겨 씻을 때 녹기 쉽고, 너무 느리면 큰 결정 속에 용매가 갇힐 수 있습니다.']],
  sources:[['용해도 기본값: 12주차 매뉴얼과 결과보고서의 값 (20·25 ℃, 끓는 물 1 g/20 mL)','']],
+ /* 3D model: the five steps of the manual; the sim inputs drive dissolving, cooling and filtering. */
+ model3d:{src:'sim3d-crystal.html',message:(v,s,g,r)=>({lapCrystal:{m:v.m,V:v.V,T:v.T,frac:kN(s.frac),sol:r.sol.filter(q=>valid(q[0])&&valid(q[1])).sort((a,b)=>a[0]-b[0]),rec:r.rec,theory:r.theory,yld:r.yield,obs:g.t.obs}})},
  sim:{title:'용매량과 냉각 온도에 따른 회수',fields:[['m','불순 시료','g',2],['V','용매(물)','mL',40],['T','식히는 온도','℃',24]],
   run:(v,g,r,s)=>{const pure=v.m*kN(s.frac)/100,at=T=>{const S=kInterp(r.sol,T);return valid(S)?Math.max(0,pure-S*v.V/1000):NaN};if(!(v.m>0&&v.V>0)||!valid(at(v.T)))return null;
    const curve=Array.from({length:61},(_,i)=>({x:20+i*80/60,y:at(20+i*80/60)/pure*100})).filter(p=>valid(p.y));
