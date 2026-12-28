@@ -215,8 +215,8 @@ function adSimOutput(){
 function adSimPage(){
  const g=activeGroup();
  if(adSim.group!==g.id){const flasks=adFlasks(g),m=N(g.rows[0]?.m);adSim={group:g.id,flasks,pick:0,m:String(m>0?m:1),model:adSim.model||'langmuir'}}
- E('workspace').innerHTML=header('시뮬레이터',action('실험값으로 복원','sim-reset'))+groupTabs()+'<div class="group-tabs" id="ad-flasks" aria-label="플라스크 선택"></div><iframe class="sim-frame" id="ad-sim-frame" src="sim3d-adsorb.html" title="활성탄 흡착 실험 장치 3D 모형"></iframe>'+
- '<div class="flow-set"><label class="field">등온식 <select id="ad-model">'+option('Langmuir','langmuir',adSim.model)+option('Freundlich','freundlich',adSim.model)+'</select></label><label class="field">선택 플라스크 초기 농도 <input class="number" type="number" step="any" data-asim="c0" value="'+adSim.flasks[adSim.pick]+'"> <span class="unit">mol/L</span></label><label class="field">활성탄 무게 <input class="number" type="number" step="any" data-asim="m" value="'+val(adSim.m)+'"> <span class="unit">g</span></label></div><div id="ad-sim-output"></div>';
+ E('workspace').innerHTML=header('시뮬레이터',action('실험값으로 복원','sim-reset'))+groupTabs()+'<div class="group-tabs" aria-label="등온식 모델 선택">'+[['langmuir','Langmuir 모델'],['freundlich','Freundlich 모델']].map(([k,t])=>action(t,'ad-model','group-tab','data-model="'+k+'" aria-pressed="'+(adSim.model===k)+'"')).join('')+'</div><div class="group-tabs" id="ad-flasks" aria-label="플라스크 선택"></div><iframe class="sim-frame" id="ad-sim-frame" src="sim3d-adsorb.html" title="활성탄 흡착 실험 장치 3D 모형"></iframe>'+
+ '<div class="flow-set"><label class="field">선택 플라스크 초기 농도 <input class="number" type="number" step="any" data-asim="c0" value="'+adSim.flasks[adSim.pick]+'"> <span class="unit">mol/L</span></label><label class="field">활성탄 무게 <input class="number" type="number" step="any" data-asim="m" value="'+val(adSim.m)+'"> <span class="unit">g</span></label></div><div id="ad-sim-output"></div>';
  E('ad-sim-frame').addEventListener('load',adSend3d);
  adSimOutput();
 }
@@ -252,6 +252,7 @@ const ADSORB={
   'add-row':()=>{const g=activeGroup();if(g.rows.length>=200){notify('용액은 최대 200개까지 지원합니다.');return}g.rows.push({va:'',m:'1',v:''});save();render();document.querySelector('[data-arow="'+(g.rows.length-1)+'"][data-akey="va"]').focus()},
   'remove-row':()=>{const g=activeGroup();if(g.rows.length>1&&confirm('마지막 용액을 삭제할까요?')){g.rows.pop();save();render()}},
   'sim-reset':()=>{adSim={};adSimPage()},
+  'ad-model':b=>{adSim.model=b.dataset.model;adSimPage()},
   'flask-pick':b=>adPick(Number(b.dataset.flask)),
   'flask-add':()=>{if(adSim.flasks.length>=AD_MAX_FLASKS)return;adSim.flasks.push(adNextC0(adSim.flasks));adPick(adSim.flasks.length-1)},
   'flask-remove':()=>{if(adSim.flasks.length<=1)return;adSim.flasks.splice(adSim.pick,1);adPick(Math.min(adSim.pick,adSim.flasks.length-1))},
@@ -271,7 +272,6 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
  const t=e.target;if(!adOpen())return;
  if(t.id==='ad-chart'){adChart=t.value;adGraph()}
- if(t.id==='ad-model'){adSim.model=t.value;adSimOutput()}
 });
 document.addEventListener('keydown',e=>{
  const t=e.target;if(e.key!=='Enter'||!t.matches('[data-arow]'))return;
