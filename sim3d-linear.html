@@ -1,0 +1,118 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LAP MATE · 선형 열전도 3D 모형</title>
+<!-- 2주차 3D 구동 모델. LAP MATE의 시뮬레이터 화면이 iframe으로 불러오고 postMessage로 값을 보냅니다. -->
+<style>
+*{box-sizing:border-box}html{color-scheme:light}body{margin:0;color:#202124;background:#fff;font:400 14px/1.57 "Noto Sans KR","Malgun Gothic",Arial,sans-serif;font-variant-numeric:tabular-nums}button{font:inherit;color:inherit;cursor:pointer;border:1px solid #DFE2E5;background:#fff;border-radius:6px;line-height:20px;font-weight:500}button:focus-visible{outline:2px solid #0057FF;outline-offset:2px}.seg[aria-pressed=true]{color:#fff;background:#202124;border-color:#202124}
+.model-stage{display:grid;grid-template-columns:minmax(0,1fr) 186px;border:1px solid #DFE2E5;border-radius:6px;overflow:hidden;background:#f5f6f7}.model-view{position:relative;min-height:480px;overflow:hidden;background:linear-gradient(180deg,#fafbfc,#eef0f2)}#model{display:block;width:100%;height:480px;cursor:grab;touch-action:none}#model:active{cursor:grabbing}.view-top{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}.view-top button{pointer-events:auto;padding:4px 10px;font-size:13px}.view-buttons{display:flex;gap:6px;flex-wrap:wrap}.model-bottom{position:absolute;bottom:12px;left:16px;right:16px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;font-size:12px;color:#42464D}.thermal-key{display:flex;align-items:center;gap:8px}.thermal-key i{width:96px;height:6px;border-radius:3px;background:linear-gradient(90deg,#0057FF,#c3c6cb,#CF5C28)}
+.meter{background:#282a2e;color:#fff;padding:16px 13px;border-left:1px solid #474a4e;display:flex;flex-direction:column;justify-content:center}.meter-heading{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;margin-bottom:12px}.meter-heading span{font-weight:400;color:#bcbec3;font-size:12px}.meter-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 6px;font-size:13px}.meter-row span{color:#d7dadc}.meter-row b{display:block;min-width:94px;text-align:right;padding:3px 9px;line-height:24px;background:#17191c;border:1px solid #50535a;border-radius:4px;color:#f2f3f5;font:600 18px/24px ui-monospace,Consolas,monospace;letter-spacing:.4px}.meter-note{font-size:11px;color:#bcbec3;text-align:center;margin:8px 0 0}
+.model-caption{display:flex;justify-content:space-between;flex-wrap:wrap;font-size:12px;color:#42464D;padding:8px 0 4px;gap:5px 20px}
+@media(max-width:620px){.model-stage{grid-template-columns:1fr}.model-view{min-height:410px}#model{height:410px}.meter{border-left:0;border-top:1px solid #474a4e;padding:12px}#meters{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 12px}.meter-row{margin-bottom:0}.meter-row b{min-width:68px;font-size:16px}.thermal-key i{width:64px}}
+</style></head><body>
+<div class="model-stage">
+ <div class="model-view" id="view"><canvas id="model" aria-label="회전 가능한 선형 열전도 실험 장치 3D 모형"></canvas><div class="view-top"><div class="view-buttons"><button class="seg" id="assembled" aria-pressed="true">조립</button><button class="seg" id="exploded" aria-pressed="false">분해</button><button class="seg" id="thermal" aria-pressed="true">온도 분포</button></div><button id="cameraReset" title="기본 시점" aria-label="기본 시점">⌂</button></div><div class="model-bottom"><div class="thermal-key"><span>상대 저온</span><i></i><span>고온</span></div><span class="note">드래그 회전 · 휠 확대</span></div></div>
+ <aside class="meter" aria-label="온도 지시계"><div class="meter-heading">온도 지시계 <span>°C</span></div><div id="meters"></div><p class="meter-note">정상상태 이론값</p></aside>
+</div>
+<div class="model-caption"><span>Ø40 mm · Cu 기준봉</span><span>시험편 a · b는 식별을 위해 두께를 확대 표시</span></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const VIEW=24,FLOOR=-3.52,GRID=.9,HOME={yaw:-.36,pitch:.3,zoom:1};
+const COLORS={brass:'#b7a064',al:'#b9bfc5',sus:'#9a9fa6',cu:'#b77b55'};
+let explode=false,heat=true,yaw=HOME.yaw,pitch=HOME.pitch,zoom=HOME.zoom,drag=null,modelState=null;
+const fmt=x=>!Number.isFinite(x)?'—':x===0?'0':Math.abs(x)>=1e4||Math.abs(x)<.001?x.toExponential(2):x.toFixed(Math.max(0,2-Math.floor(Math.log10(Math.abs(x)))));
+const tFmt=x=>Number.isFinite(x)?x.toFixed(1):'—';
+function compute(v,m){
+ const q=v.kr*v.dTR/(v.lr/1000),da=q*(v.la/1000/m.k),db=q*(v.lb/1000/m.k),t=[v.startT,v.startT-v.dTR,v.startT-2*v.dTR,v.startT-3*v.dTR];
+ t.push(t[3]-da,t[3]-da-v.dTR,t[3]-da-v.dTR-db);
+ t.push(t[6]-v.dTR,t[6]-2*v.dTR,t[6]-3*v.dTR);
+ return {v,m,t};
+}
+function canvas(id){
+ let el=$(id),w=el.clientWidth,h=el.clientHeight;if(w<5||h<5)return null;let d=Math.min(window.devicePixelRatio||1,2);let bw=Math.round(w*d),bh=Math.round(h*d);if(el.width!==bw||el.height!==bh){el.width=bw;el.height=bh}
+ let c=el.getContext('2d');c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);return {c,w,h};
+}
+function colorMix(a,b,t){let A=rgb(a),B=rgb(b);return '#'+A.map((x,i)=>Math.round(x+(B[i]-x)*t).toString(16).padStart(2,'0')).join('')}
+function rgb(a){return [1,3,5].map(i=>parseInt(a.slice(i,i+2),16))}
+function shade(col,n){return 'rgb('+rgb(col).map(x=>Math.max(0,Math.min(255,Math.round(x*n)))).join(',')+')'}
+function thermal(t,s){const z=Math.max(0,Math.min(1,(t-s.t[9])/Math.max(.001,s.t[0]-s.t[9])));return z<.5?colorMix('#0057FF','#c3c6cb',z*2):colorMix('#c3c6cb','#CF5C28',(z-.5)*2)}
+function drawModel(){
+ const a=canvas('model');if(!a||!modelState)return;const {c,w,h}=a,s=modelState,hot=heat&&s.valid,faces=[],labels=[],lineList=[];
+ let scale=Math.min(w/8.35,h/8.8)*zoom,ox=w*.49,oy=h*.51;
+ const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ function project(p){let x=p[0]*cy-p[2]*sy,z=p[0]*sy+p[2]*cy,y=p[1]*cp-z*sp;const d=p[1]*sp+z*cp,k=VIEW/(VIEW-d);return [ox+x*scale*k,oy-y*scale*k,d]}
+ function poly(pts,col,stroke){const p=pts.map(project);faces.push({p,col,stroke,z:p.reduce((a,b)=>a+b[2],0)/p.length})}
+ function box(x,y,z,dx,dy,dz,col){let v=[];for(let i=0;i<8;i++)v.push([x+(i&1?1:-1)*dx/2,y+(i&2?1:-1)*dy/2,z+(i&4?1:-1)*dz/2]);for(const [ix,f] of [[[0,2,3,1],.84],[[4,5,7,6],1.05],[[0,4,6,2],.8],[[1,3,7,5],.95],[[2,6,7,3],1.17],[[0,1,5,4],.68]])poly(ix.map(i=>v[i]),shade(col,f),'#777b80')}
+ function cyl(x,z,y0,y1,r,colTop,colBottom=colTop,n=32){let top=[],bot=[];for(let i=0;i<n;i++){let t=i/n*Math.PI*2;top.push([x+r*Math.cos(t),y1,z+r*Math.sin(t)]);bot.push([x+r*Math.cos(t),y0,z+r*Math.sin(t)])}
+ for(let i=0;i<n;i++){let j=(i+1)%n,ang=(i+.5)/n*Math.PI*2,lit=.74+.28*(.5+.5*Math.cos(ang-.6));let col=shade(colorMix(colTop,colBottom,.5),lit);poly([top[i],top[j],bot[j],bot[i]],col)}
+ poly(top,shade(colTop,1.13),'#54565a');poly(bot,shade(colBottom,.76),'#54565a')}
+ function textAt(pos,text,kind='regular',side='right'){labels.push({pos,text,kind,side})}
+ function line3(p,q,col,width=1.2){lineList.push({p:project(p),q:project(q),col,width})}
+ // Workbench and upright loading frame, schematic rather than a dimensional CAD drawing.
+ c.lineWidth=1;
+ for(let i=-10;i<=10;i++){const t=i*GRID;c.strokeStyle=i?'#d9dde3':'#c3c9d2';
+  for(const [a,b] of [[[t,FLOOR,-10*GRID],[t,FLOOR,10*GRID]],[[-10*GRID,FLOOR,t],[10*GRID,FLOOR,t]]]){const p=project(a),q=project(b);c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1]);c.stroke()}}
+ const shadow=project([0,FLOOR,0]);c.fillStyle='rgba(32,33,36,.07)';c.beginPath();c.ellipse(shadow[0],shadow[1],2.8*scale,.36*scale,0,0,Math.PI*2);c.fill();
+ box(0,-3.39,0,4.65,.25,2.12,'#a5aab0');
+ box(0,-3.15,0,4.25,.2,1.75,'#c4c7ca');
+ for(const x of [-1.96,1.96])for(const z of [-.64,.64])cyl(x,z,-3.03,3.04,.095,'#b7bcc1','#a4a9ad',16);
+ box(0,3.12,0,4.55,.24,1.75,'#b9bdc1');
+ box(0,2.79,0,1.65,.42,1.47,'#a9adb1');
+ // heater head + lower water jacket
+ cyl(0,0,2.25,2.63,.64,'#CF5C28','#a44b29');
+ cyl(0,0,-2.82,-2.28,.7,'#0057FF','#3158b7');
+ cyl(0,0,-3.05,-2.82,.31,'#b8bdc3');
+ box(.92,-2.55,0,.52,.16,.22,'#0057FF');box(-.92,-2.55,0,.52,.16,.22,'#0057FF');
+ box(1.20,-2.82,0,.16,.72,.18,'#0057FF');box(-1.2,-2.19,0,.16,.72,.18,'#0057FF');
+ // A | a | B | b | C: visually enlarged sample thickness, same physical diameter.
+ const bounds=[2.25,.58,.34,-.36,-.55,-2.28], names=['A','a','B','b','C'];
+ const idx=[[0,3],[3,4],[4,5],[5,6],[6,9]], r=.43;
+ const offs=explode?[.27,.12,0,-.12,-.27]:[0,0,0,0,0];
+ const center=[];
+ for(let i=0;i<5;i++){
+   let top=bounds[i]+offs[i],bottom=bounds[i+1]+offs[i],spec=i===1||i===3,[u,v]=idx[i];center.push([top,bottom]);
+   let pieces=spec?4:12;
+   for(let j=0;j<pieces;j++){let f=j/pieces,g=(j+1)/pieces,ta=s.t[u]+(s.t[v]-s.t[u])*f,tb=s.t[u]+(s.t[v]-s.t[u])*g,col=spec?s.m.color:'#b57d58';cyl(0,0,top+(bottom-top)*g,top+(bottom-top)*f,r,hot?thermal(ta,s):col,hot?thermal(tb,s):col,24)}
+   if(spec){cyl(0,0,top-.018,top,r+.015,'#55595f','#55595f',24);cyl(0,0,bottom,bottom+.018,r+.015,'#55595f','#55595f',24)}
+   textAt([r+.07,(top+bottom)/2,0],names[i]+(spec?' · '+fmt(i===1?s.v.la:s.v.lb)+' mm':' · Cu'),spec?'spec':'regular','right')
+ }
+ const sensorY=[center[0][0]-.08,center[0][0]-(center[0][0]-center[0][1])/3,center[0][0]-2*(center[0][0]-center[0][1])/3,center[0][1]+.05,center[2][0]-.05,center[2][1]+.05,center[4][0]-.05,center[4][0]-(center[4][0]-center[4][1])/3,center[4][0]-2*(center[4][0]-center[4][1])/3,center[4][1]+.06];
+ for(let i=0;i<10;i++){
+   let y=sensorY[i];box(-.49,y,.20,.23,.065,.09,'#555b61');line3([-.59,y,.2],[-.83,y,.2],'#50565b',1.3);
+   if([0,3,4,5,6,9].includes(i))textAt([-.83,y,.2],'T'+(i+1),'sensor','left')
+ }
+ textAt([-.7,2.48,0],'가열부','hot','left');textAt([-.66,-2.60,0],'냉각부','cold','left');
+ // depth sort faces of the actual 3D geometry
+ faces.sort((a,b)=>a.z-b.z);
+ for(const f of faces){c.beginPath();f.p.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();c.fillStyle=f.col;c.fill();if(f.stroke){c.strokeStyle=f.stroke;c.lineWidth=.45;c.stroke()}}
+ for(const l of lineList){c.beginPath();c.moveTo(l.p[0],l.p[1]);c.lineTo(l.q[0],l.q[1]);c.strokeStyle=l.col;c.lineWidth=l.width;c.stroke()}
+ // Screen-space callouts stay readable while orbiting.
+ const arranged=labels.map(l=>({...l,p:project(l.pos)}));
+ for(const side of ['left','right']){
+  let ls=arranged.filter(l=>l.side===side).sort((a,b)=>a.p[1]-b.p[1]);let min=55,max=h-45,gap=21;
+  for(let i=0;i<ls.length;i++)ls[i].ly=Math.max(min,ls[i].p[1],i?ls[i-1].ly+gap:min);
+  if(ls.length&&ls.at(-1).ly>max){let d=ls.at(-1).ly-max;ls.forEach(l=>l.ly-=d)}
+  for(const l of ls){let left=side==='left',p=l.p,x=left?Math.max(75,Math.min(p[0]-22,ox-scale*2.35)):Math.min(w-95,Math.max(p[0]+22,ox+scale*2.35));let col=l.kind==='hot'?'#CF5C28':l.kind==='cold'?'#0057FF':'#42464D';c.strokeStyle='#8c9198';c.lineWidth=.75;c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(x+(left?6:-6),l.ly);c.stroke();c.fillStyle=col;c.font=(l.kind==='spec'?'600 ':'500 ')+(w<500?'11':'12')+'px "Noto Sans KR",sans-serif';c.textAlign=left?'right':'left';c.textBaseline='middle';c.fillText(l.text,x,l.ly)}
+ }
+ // Symbolic direction of heat flow; position follows assembly.
+ let fx=w-31;if(w>390){c.strokeStyle='#CF5C28';c.fillStyle='#CF5C28';c.lineWidth=1.5;c.beginPath();c.moveTo(fx,78);c.lineTo(fx,h-70);c.stroke();c.beginPath();c.moveTo(fx,h-62);c.lineTo(fx-5,h-73);c.lineTo(fx+5,h-73);c.closePath();c.fill();c.font='600 13px sans-serif';c.textAlign='center';c.fillText('q″',fx,68);}
+}
+const cv=$('model');cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!drag)return;yaw+=(e.clientX-drag.x)*.009;pitch=Math.max(.06,Math.min(.85,pitch+(e.clientY-drag.y)*.008));drag={x:e.clientX,y:e.clientY};drawModel()});
+cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.65,Math.min(1.6,zoom*Math.exp(-e.deltaY*.001)));drawModel()},{passive:false});
+function setPressed(id,v){$(id).setAttribute('aria-pressed',String(v))}
+$('assembled').onclick=()=>{explode=false;setPressed('assembled',true);setPressed('exploded',false);drawModel()};
+$('exploded').onclick=()=>{explode=true;setPressed('assembled',false);setPressed('exploded',true);drawModel()};
+$('thermal').onclick=()=>{heat=!heat;setPressed('thermal',heat);drawModel()};
+$('cameraReset').onclick=()=>{({yaw,pitch,zoom}=HOME);drawModel()};
+function show(d){
+ /* without a valid temperature difference the model is drawn in material colours and the meters stay blank */
+ modelState=compute({...d,dTR:d.valid?d.dTR:0,startT:d.valid?d.startT:0},{k:d.k,color:COLORS[d.material]||'#b7a064'});
+ modelState.valid=d.valid;
+ $('thermal').disabled=!d.valid;
+ $('meters').innerHTML=modelState.t.map((t,i)=>'<div class="meter-row"><span>T'+(i+1)+'</span><b>'+(d.valid?tFmt(t):'—')+'</b></div>').join('');
+ drawModel();
+}
+addEventListener('message',e=>{if(e.source===parent&&e.data?.lapLinear)show(e.data.lapLinear)});
+addEventListener('resize',drawModel);
+new ResizeObserver(()=>parent.postMessage({lapLinearHeight:document.body.offsetHeight},'*')).observe(document.body);
+</script></body></html>

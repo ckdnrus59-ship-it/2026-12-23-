@@ -207,22 +207,49 @@ function linIdeal(){
  const flux=kR*LIN_W*dtR/(LR/1000);
  return {flux,q:flux*Math.PI*(d/1000)**2/4,L,list:LIN_ORDER.map(m=>({m,name:LIN_MATERIALS[m][0],ref:LIN_MATERIALS[m][1],value:flux*(L/1000)/LIN_MATERIALS[m][1]}))};
 }
+/* Selected group's measured T1~T10 against the profile the 3D model shows: literature k, no contact resistance,
+   same T1 as measured. Sensor positions follow the rod and specimen lengths. */
+function linCompare(){
+ const g=activeGroup(),r=linNow(),p=project.spec,dtR=N(linSim.dtR),kR=N(p.kR),LR=N(p.LR),La=N(p.La),Lb=N(p.Lb),ref=LIN_MATERIALS[g.material][1];
+ if(![dtR,kR,LR,La,Lb].every(v=>valid(v)&&v>0))return '<div class="empty">0보다 큰 기준봉 온도차를 입력하면 실험값과 비교합니다.</div>';
+ if(!r.T.every(valid))return '<div class="empty">실험 데이터에 T₁~T₁₀을 입력하면 이론값과 바로 비교합니다.</div>';
+ const flux=kR*LIN_W*dtR/(LR/1000),da=flux*(La/1000)/ref,db=flux*(Lb/1000)/ref;
+ const drops=[0,dtR,dtR,dtR,da,dtR,db,dtR,dtR,dtR],gaps=[0,LR,LR,LR,La,LR,Lb,LR,LR,LR];
+ let t=r.T[0],x=0;const pred=drops.map((d,i)=>({x:x+=gaps[i],y:t-=d}));
+ const series=[{label:'실험',color:'#202124',connect:true,points:pred.map((q,i)=>({x:q.x,y:r.T[i]}))},{label:'이론',color:'#CF5C28',shape:'triangle',connect:true,points:pred}];
+ const row=(name,exp,est)=>linRow(name,[exp,est]);
+ return '<div class="plot-grid"><figure>'+drawChart({series,xLabel:'고온부터의 거리 (mm)',yLabel:'온도 (°C)',xForce:[0,Math.ceil(x/30)*30,30]})+'</figure><div class="plot-side">'+
+ linTable(['항목','실험','이론'],[row('Δt<sub>a</sub> (°C)',linNum(r.dta),sig(da)),row('Δt<sub>b</sub> (°C)',linNum(r.dtb),sig(db)),row('k (W/(m·K))',r.ok?sig(r.kSI):'—',ref)])+'</div></div>'+
+ '<div class="data-wrap"><table class="data-table linear-table"><thead><tr><th>°C</th>'+r.T.map((_,i)=>'<th>T<sub>'+(i+1)+'</sub></th>').join('')+'</tr></thead><tbody>'+
+ linRow('실험',r.T.map(linT))+linRow('이론',pred.map(q=>q.y.toFixed(1)))+linRow('차이',pred.map((q,i)=>(d=>(d>0?'+':'')+d.toFixed(1))(Math.round((r.T[i]-q.y)*10)/10||0)))+'</tbody></table></div>'+
+ '<p class="notice">이론값은 접촉저항과 열손실이 없다고 가정합니다. 차이 = 실험 − 이론.</p>';
+}
 function linSimOutput(){
+ E('lin-cmp-output').innerHTML=linCompare();
  const s=linIdeal();
  if(!s){E('lin-sim-output').innerHTML='<div class="empty">0보다 큰 기준봉 온도차와 시편 두께를 입력하세요.</div>';return}
  const measured=(m,key)=>{const v=project.groups.filter(g=>g.material===m).map(g=>linNow(g)[key]).filter(valid);return v.length?linNum(v.reduce((a,b)=>a+b,0)/v.length):'—'};
  E('lin-sim-output').innerHTML='<p class="lin-flux">열유속 <strong>'+sig(s.flux/1000)+' kW/m²</strong> · 전열량 <strong>'+sig(s.q)+' W</strong></p>'+
- '<figure class="lin-figure">'+linBars(s.list,'예상 온도차 (°C)')+'<figcaption class="note">막대가 낮을수록 열이 잘 통하는 금속입니다.</figcaption></figure>'+
+ '<figure class="lin-figure">'+linBars(s.list,'이론 온도차 (°C)')+'<figcaption class="note">막대가 낮을수록 열이 잘 통하는 금속입니다.</figcaption></figure>'+
  '<div class="data-wrap"><table class="data-table lin-compare"><thead><tr><th>금속</th>'+s.list.map(d=>'<th>'+d.name+'</th>').join('')+'</tr></thead><tbody>'+
- [['문헌값 k<span class="note"> W/(m·K)</span>',d=>d.ref],['예상 온도차<span class="note"> °C</span>',d=>sig(d.value)],['측정 Δt<sub>a</sub> (4 mm)',d=>measured(d.m,'dta')],['측정 Δt<sub>b</sub> (2 mm)',d=>measured(d.m,'dtb')]].map(([t,f])=>'<tr><td>'+t+'</td>'+s.list.map(d=>'<td>'+f(d)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+
+ [['문헌값 k<span class="note"> W/(m·K)</span>',d=>d.ref],['이론 온도차<span class="note"> °C</span>',d=>sig(d.value)],['측정 Δt<sub>a</sub> (4 mm)',d=>measured(d.m,'dta')],['측정 Δt<sub>b</sub> (2 mm)',d=>measured(d.m,'dtb')]].map(([t,f])=>'<tr><td>'+t+'</td>'+s.list.map(d=>'<td>'+f(d)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+
  '<p class="notice">접촉저항과 열손실이 없다고 가정한 계산입니다. 측정값과의 차이는 이 가정을 검토하는 데 쓰세요.</p>'+linSources();
 }
-/* The 3D operating model is added later; only its box is left empty here. */
+/* The 3D box is sim3d-linear.html; it stays loaded while the inputs change. */
+function linSend3d(){
+ const frame=E('lin-sim-frame');if(!frame)return;
+ const g=activeGroup(),p=project.spec,T1=linNow().T[0];
+ const v={material:g.material,k:LIN_MATERIALS[g.material][1],dTR:N(linSim.dtR),startT:valid(T1)?T1:LIN_SAMPLES[g.material][4][0],la:N(p.La),lb:N(p.Lb),kr:N(p.kR)*LIN_W,lr:N(p.LR)};
+ v.valid=[v.dTR,v.la,v.lb,v.kr,v.lr].every(x=>valid(x)&&x>0);
+ frame.contentWindow.postMessage({lapLinear:v},'*');
+}
+addEventListener('message',e=>{const f=E('lin-sim-frame'),h=e.data?.lapLinearHeight;if(f&&e.source===f.contentWindow&&Number.isFinite(h)&&h>0)f.style.height=Math.ceil(h)+'px'});
 function linSimPage(){
  const g=activeGroup(),r=linNow();
  if(linSim.group!==g.id)linSim={group:g.id,dtR:valid(r.dtR)?String(Number(r.dtR.toFixed(2))):'',L:String(project.spec.La)};
- E('workspace').innerHTML=header('시뮬레이터',action('실험값으로 복원','sim-reset'))+groupTabs()+'<div class="sim-placeholder" id="sim-slot"><strong>3D 구동 모델 자리</strong><span class="note">모델 코드를 받으면 이 칸에 연결합니다.</span></div>'+
- '<h2 class="lin-title">금속별 비교 실험</h2><div class="sim-fields">'+[['dtR','기준봉 온도차','°C'],['L','시편 두께','mm']].map(([k,l,u])=>'<label>'+l+' <input class="number" type="number" step="any" data-lsim="'+k+'" value="'+val(linSim[k])+'"> <span class="unit">'+u+'</span></label>').join('')+'</div><div id="lin-sim-output"></div>';
+ E('workspace').innerHTML=header('시뮬레이터',action('실험값으로 복원','sim-reset'))+groupTabs()+'<iframe class="sim-frame" id="lin-sim-frame" src="sim3d-linear.html" title="선형 열전도 실험 장치 3D 모형"></iframe>'+
+ '<h2 class="lin-title">실험값과 이론값 비교</h2><div id="lin-cmp-output"></div><h2 class="lin-title lin-gap">금속별 비교 실험</h2><div class="sim-fields">'+[['dtR','기준봉 온도차','°C'],['L','시편 두께','mm']].map(([k,l,u])=>'<label>'+l+' <input class="number" type="number" step="any" data-lsim="'+k+'" value="'+val(linSim[k])+'"> <span class="unit">'+u+'</span></label>').join('')+'</div><div id="lin-sim-output"></div>';
+ E('lin-sim-frame').addEventListener('load',linSend3d);
  linSimOutput();
 }
 function linRawCSV(){
@@ -263,7 +290,7 @@ document.addEventListener('input',e=>{
  if(t.dataset.lspec!==undefined)project.spec[t.dataset.lspec]=t.value;
  else if(t.dataset.lfield!==undefined)activeGroup()[t.dataset.lfield]=t.value;
  else if(t.dataset.lrow!==undefined)activeGroup().rows[Number(t.dataset.lrow)][Number(t.dataset.lcol)]=t.value;
- else if(t.dataset.lsim!==undefined){linSim[t.dataset.lsim]=t.value;linSimOutput();return}
+ else if(t.dataset.lsim!==undefined){linSim[t.dataset.lsim]=t.value;linSimOutput();linSend3d();return}
  else return;
  save();linUpdate();
 });
