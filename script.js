@@ -235,12 +235,20 @@ function renderTheory(){
  ['전열면적','A = πDL','D: m, L: m, A: m². 내표면 Aᵢ, 외표면 Aₒ를 계산합니다. 이 실험의 평균면적은 (Aᵢ + Aₒ)/2입니다.'],
  ['대수평균온도차','<math xmlns="http://www.w3.org/1998/Math/MathML"><msub><mi>ΔT</mi><mi>lm</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>ΔT</mi><mn>1</mn></msub><mo>−</mo><msub><mi>ΔT</mi><mn>2</mn></msub></mrow><mrow><mi>ln</mi><mo>(</mo><msub><mi>ΔT</mi><mn>1</mn></msub><mo>/</mo><msub><mi>ΔT</mi><mn>2</mn></msub><mo>)</mo></mrow></mfrac></math>','향류: ΔT₁ = T₁ − t₁, ΔT₂ = T₂ − t₂. 병류: ΔT₁ = T₁ − t₂, ΔT₂ = T₂ − t₁. 양 끝의 차가 모두 양수여야 하며, 두 값이 같을 때 극한은 동일 온도차입니다.'],
  ['총괄전열계수','<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>U</mi><mo>=</mo><mfrac><mover><mi>q</mi><mo>¯</mo></mover><mrow><mi>A</mi><msub><mi>ΔT</mi><mi>lm</mi></msub></mrow></mfrac></math>','U: W/(m²·K), A: m². 동일한 면적 기준으로 실험 결과를 비교합니다.'],
- ['시뮬레이션 모델','q = ε C<sub>min</sub>(T₁ − t₂)','시뮬레이터는 ε–NTU법을 쓰는 학습용 모델입니다. 총괄전열계수는 유량에 따른 대류계수 식으로 추정하며, 실험 장치 규격 및 측정값과는 연동하지 않습니다.']
+ ['시뮬레이션 모델','q = ε C<sub>min</sub>(T₁ − t₂)','시뮬레이터는 ε–NTU법을 쓰는 학습용 모델입니다. 실험 장치 규격과 선택한 조의 측정값을 불러오고 실험에서 추정한 U를 사용합니다. 실험값이 없으면 U를 유량에 따른 대류계수 식으로 추정합니다.']
  ];
  E('workspace').innerHTML=header('실험 이론')+'<div class="theory-list">'+list.map(([title,formula,body])=>'<details class="formula-details"><summary><h2>'+title+'</h2><span class="formula-line">'+formula+'</span></summary><div class="theory-body">'+esc(body)+'</div></details>').join('')+'</div>';
 }
 function renderSim(){
- E('workspace').innerHTML=header('시뮬레이터')+'<iframe class="sim-frame" id="sim-frame" src="sim3d.html" title="이중관식 열교환기 3D 시뮬레이터"></iframe>';
+ E('workspace').innerHTML=header('시뮬레이터')+groupTabs()+'<iframe class="sim-frame" id="sim-frame" src="sim3d.html" title="이중관식 열교환기 3D 시뮬레이터"></iframe>';
+ const data=simData(),f=E('sim-frame');
+ f.addEventListener('load',()=>f.contentWindow.postMessage({lapSim:data},'*'));
+}
+/* Apparatus values and the selected group's averages, sent to the 3D simulator. */
+function simData(){
+ const p=specValues(project.spec),runs={};
+ Object.keys(MW).forEach(k=>{const r=result(k);if(r.ok)runs[k]={hi:r.hi,ci:r.ci,ho:r.ho,co:r.co,vh:r.vh,vc:r.vc,U:r.U}});
+ return {...(p?{di:p.di,do:p.do,L:p.L,cp:p.cp,density:p.rho}:{density:1}),runs};
 }
 addEventListener('message',e=>{const f=E('sim-frame'),h=e.data?.lapSimHeight;if(f&&e.source===f.contentWindow&&Number.isFinite(h)&&h>0)f.style.height=Math.ceil(h)+'px'});
 function renderExport(){E('workspace').innerHTML=header('내보내기')+groupTabs()+'<div class="export-list">'+[['원자료','전체 프로젝트의 측정값 · 원문 정밀도 유지','CSV 다운로드','raw-csv'],['계산 결과표','전체 실험의 계산 결과 · 표시 기준 적용','CSV 다운로드','results-csv'],['계산 과정','선택 그룹의 계산식 및 대입 과정','텍스트 복사','copy-formulas'],['계산 과정','선택 그룹의 계산식 및 대입 과정','TXT 다운로드','formula-txt'],['그래프','데이터 분석 화면에서 PNG / SVG 개별 내보내기','데이터 분석','page'],['프로젝트','프로젝트 전체 데이터 백업','JSON 백업','backup']].map(([t,n,b,a])=>'<div class="export-row"><div><strong>'+t+'</strong><p class="note">'+n+'</p></div>'+action(b,a,'',a==='page'?'data-page="graph"':'')+'</div>').join('')+'</div><p class="notice">한글·Word에서 붙여넣을 수 있는 평문 수식입니다. HWP 고유 편집 수식으로의 변환은 별도로 검증해야 합니다.</p>'}
