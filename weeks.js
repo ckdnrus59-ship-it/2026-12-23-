@@ -26,12 +26,12 @@ function dfCalc(g,s){
 }
 const DF_DLIT=1.48e-5;
 kitModule({
- id:'diffusion',teamChart:'dT',name:'기-액 확산계수 측정',category:'물질전달',example:'예: 7주차 확산계수',
+ id:'diffusion',name:'기-액 확산계수 측정',category:'물질전달',example:'예: 7주차 확산계수',
  spec:[['M','아세톤 분자량','g/mol','58.08'],['rho','아세톤 밀도','kg/m³','768.9'],['P','대기압','mmHg','760'],['A','Antoine A','','7.02447'],['B','Antoine B','','1161'],['C','Antoine C','','224'],['V','바깥 용기 액 부피','mL','700'],['x','모세관 길이','cm','0.1'],['r','모세관 반지름','cm','0.1'],['N','모세관 수','개','10']],
  fields:[['T','항온조 온도','℃','']],
  tables:[
   {key:'gas',title:'기체 확산: 액면 위치',cols:[['시간','min'],['액면 위치 z','mm']],rows:[0,10,20,30,40,50].map(t=>[t,''])},
-  {key:'others',page:'team',title:'다른 조의 확산계수 (비교용)',cols:[['온도','℃'],['D','cm²/s']],rows:[['','']]},
+  {key:'others',title:'다른 조의 확산계수 (비교용)',cols:[['온도','℃'],['D','cm²/s']],rows:[['','']]},
   {key:'cal',title:'액체 확산: 검량선 (NaCl 표준용액의 전도도)',cols:[['NaCl 농도','M'],['전도도','µS']],rows:DF_CONC.map(c=>[c,'']),add:false},
   {key:'liq',title:'액체 확산: 시간별 전도도',cols:g=>[['시간','s'],...g.t.cal.map(r=>[(r[0]||'?')+' M','µS'])],rows:DF_TIMES.map(t=>[t,'','','','',''])}
  ],
@@ -138,6 +138,7 @@ kitModule({
  },
  theory:[['단증류','환류 없는 증류','끓여서 나온 증기를 바로 응축합니다. 증류가 진행될수록 잔류액의 저비점 성분(메탄올)이 줄고 끓는점이 올라갑니다.'],['표준선','w = (m_물 − m)/(m_물 − m_메탄올)','같은 비중병에 담은 시료의 질량을 0 wt%와 100 wt% 사이에서 직선으로 환산합니다.'],['Rayleigh 식','ln(L/L₀) = ∫ dx/(y − x)','단증류에서 남은 액의 양과 조성의 관계입니다.'],['평형표 참고','x = 0.95, y = 0.999','매뉴얼 표의 이 점은 다른 자료(y 약 0.979)와 차이가 있어 확인이 필요합니다.']],
  sources:[['평형표: 9주차 실험 매뉴얼 (메탄올-물, 1 atm)','']],
+ model3d:{src:'sim3d-distill.html',message:v=>({lapDistill:v.x0>0&&v.x0<1&&v.f>0&&v.f<95?{x0:v.x0,f:v.f}:null})},
  sim:{title:'단증류 예측 (Rayleigh)',fields:[['x0','처음 메탄올 몰분율','',0.3],['f','증발시킨 비율','%',30]],
   run:v=>{if(!(v.x0>0&&v.x0<1&&v.f>0&&v.f<95))return null;const steps=600,end=Math.log(1-v.f/100),dl=end/steps;let x=v.x0;const path=[{x:0,y:x}];for(let i=1;i<=steps;i++){x=Math.max(0,x+(vleYx(x)-x)*dl);if(i%20===0)path.push({x:(1-Math.exp(dl*i))*100,y:x})}const L=1-v.f/100,avg=(v.x0-L*x)/(1-L);
    return {svg:drawChart({series:[kCurve(0,'잔류액 x',path),kCurve(1,'그 순간의 증기 y',path.map(p=>({x:p.x,y:vleYx(p.y)})))],xLabel:'증발시킨 몰 비율 (%)',yLabel:'메탄올 몰분율'}),rows:[['잔류액 x',kNum(x)],['유출액 평균 조성',kNum(avg)],['처음 끓는점 (℃)',kNum(vleTx(v.x0),1)],['남은 액의 끓는점 (℃)',kNum(vleTx(x),1)]]}},

@@ -90,7 +90,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;bac
 
   <div class="grid">
     <div>
-      <div class="card stage" id="stage">
+      <div class="lap-stage"><div class="card stage" id="stage">
         <canvas id="gl"></canvas>
         <div id="labels"></div>
         <div class="tools">
@@ -100,6 +100,8 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;bac
         </div>
         <div class="legend3d"><span>0°C</span><i></i><span>100°C</span></div>
         <div class="hint">드래그: 회전 · 휠: 확대/축소</div>
+      </div>
+        <aside class="lap-meter"><h2>모델 예측값</h2><div><span>온수 출구</span><b id="m_ho">—</b><small>°C</small></div><div><span>냉수 출구</span><b id="m_co">—</b><small>°C</small></div><div><span>전열량</span><b id="m_q">—</b><small>W</small></div><div><span>ΔTm</span><b id="m_lm">—</b><small>K</small></div><p>계산값 · 측정값 아님</p></aside>
       </div>
       <div class="charts">
         <div class="card"><canvas id="prof"></canvas></div>
@@ -249,12 +251,18 @@ window.addEventListener('message',e=>{
   const d=e.data && e.data.lapSim;
   if(e.source!==window.parent || !d) return;
   VALID=!!d.valid;
+  lapMeter(VALID?d.out:null);
   if(!VALID) return;
   CP=d.cp; DO=(d.di+d.do)/2;        // 평균 지름: 전열면적 Am 기준 (앱 계산과 동일)
   UEXP=d.U;
   Object.assign(S,{cf:d.counter?1:0, Thi:d.hi, Tci:d.ci, mh:d.vh*d.density/60, mc:d.vc*d.density/60, L:d.L, Rf:0});
   Object.assign(D,S);                 // 표와 같은 값을 바로 표시
 });
+
+function lapMeter(o){
+  const set=(id,v,n)=>{document.getElementById(id).textContent=o&&Number.isFinite(v)?v.toFixed(n):'—'};
+  set('m_ho',o&&o.ho,1);set('m_co',o&&o.co,1);set('m_q',o&&o.q,0);set('m_lm',o&&o.lm,1);
+}
 
 /* ============================ 색상 ============================ */
 const STOPS=[[0,[37,99,235]],[20,[14,165,233]],[40,[20,184,166]],[55,[234,179,8]],[75,[249,115,22]],[100,[220,38,38]]];
@@ -470,7 +478,9 @@ function resize(first){
   const r=stage.getBoundingClientRect(); SW=Math.max(100,r.width); SH=Math.max(100,r.height);
   renderer.setSize(SW,SH,false); camera.aspect=SW/SH; camera.updateProjectionMatrix();
   const u=SH*renderer.getPixelRatio()/(2*Math.tan(camera.fov*Math.PI/360));
-  if(first){HOME.set(0,3.1,9.2).multiplyScalar(Math.max(1,1.75/camera.aspect)); camera.position.copy(HOME);}
+  // 칸 비율이 바뀌면 기본 시점 거리를 다시 맞춘다 (사용자가 돌려둔 시점은 유지)
+  const atHome=first||camera.position.distanceTo(HOME)<0.1;
+  HOME.set(0,3.1,9.2).multiplyScalar(Math.max(1,1.9/camera.aspect)); if(atHome) camera.position.copy(HOME);
 }
 new ResizeObserver(()=>resize(false)).observe(stage); resize(true);
 
@@ -584,7 +594,19 @@ updateKPI();
 requestAnimationFrame(frame);
 </script>
 <!-- LAP MATE: hide the duplicate top bar when embedded and report the height to the app. -->
-<style>.embedded body{min-height:0}.embedded .top{display:none}.embedded .wrap{padding:0;max-width:none}.embedded .title,.embedded .charts,.embedded aside{display:none}.embedded .grid{grid-template-columns:1fr}</style>
+<style>.embedded body{min-height:0}.embedded .top{display:none}.embedded .wrap{padding:0;max-width:none}.embedded .title,.embedded .charts,.embedded aside.panel{display:none}.embedded .grid{grid-template-columns:1fr}
+.lap-meter{display:none}
+.embedded .lap-stage{display:grid;grid-template-columns:minmax(0,1fr) 186px;border:1px solid #DFE2E5;border-radius:6px;overflow:hidden}
+.embedded .lap-stage .card{border:0;border-radius:0}
+.embedded .lap-meter{display:block;background:#282a2e;color:#fff;padding:20px 16px;font-size:13px}
+.lap-meter h2{font-size:13px;font-weight:600;margin:2px 0 8px}
+.lap-meter div{border-bottom:1px solid #4b4e53;padding:13px 0}
+.lap-meter span{display:block;color:#d0d3d6;margin-bottom:3px}
+.lap-meter b{font-size:23px;font-weight:600;font-variant-numeric:tabular-nums}
+.lap-meter small{font-size:12px;color:#c2c5c8;margin-left:4px}
+.lap-meter p{font-size:11px;color:#bcbec3;text-align:center;margin-top:16px}
+.embedded .hint{left:auto;right:12px;top:12px;bottom:auto;transform:none}
+@media(max-width:750px){.embedded .lap-stage{grid-template-columns:1fr}.embedded .lap-meter{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;padding:12px 16px}.lap-meter h2,.lap-meter p{grid-column:1/-1}.lap-meter b{font-size:19px}.embedded .legend3d{top:14px;bottom:auto}.embedded .legend3d i{width:96px}}</style>
 <script>
 if(window.parent!==window){
   document.documentElement.classList.add('embedded');
