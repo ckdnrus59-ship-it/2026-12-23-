@@ -7,3 +7,14 @@
 
 .check-body{flex:1;min-width:0}.verify-hint{margin-top:8px}.verify-hint summary{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;font-weight:500;cursor:pointer;list-style:none;padding:2px 0}.verify-hint summary::-webkit-details-marker{display:none}.verify-hint summary:after{content:'+';font-size:16px;line-height:16px}.verify-hint[open] summary:after{content:'−'}.verify-hint summary:hover{color:var(--ink)}.verify-prompt{margin-top:8px;border-left:2px solid var(--line);padding:4px 0 4px 12px}.verify-question{font-size:14px;line-height:22px;font-weight:600}.verify-prompt ul{padding-left:18px;margin:8px 0 0;color:var(--muted);font-size:13px;line-height:20px}.verify-prompt li+li{margin-top:4px}
 .sim-frame{display:block;width:100%;height:522px;border:0;margin:0 0 20px}
+.linear-table{min-width:760px}.linear-table th:first-child,.linear-table td:first-child{width:46px}.linear-diffs{min-width:640px}.linear-diffs th:first-child,.linear-diffs td:first-child{width:auto}.lin-gap{margin-top:28px}
+.sim-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:522px;margin:0 0 20px;border:1px dashed var(--line);border-radius:12px;background:#fafafa}
+.linear-sub td{height:30px;color:var(--muted);font-weight:400;background:#fcfcfc}
+.lin-title{margin-bottom:12px}
+.lin-info{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 20px;margin:0 0 16px;padding:14px 16px;background:var(--soft);border-radius:8px}
+.lin-info dt,.lin-rank dt{font-size:12px;line-height:18px;color:var(--muted)}.lin-info dd{margin:0;font-weight:600}
+.lin-rank{margin:0 0 16px;border-top:1px solid var(--line)}.lin-rank div{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}.lin-rank dt{width:130px;flex:none}.lin-rank dd{margin:0;font-weight:600}.lin-rank dd .muted{font-weight:400}
+.lin-compare{min-width:520px}.lin-compare th:first-child,.lin-compare td:first-child{width:130px;text-align:left}
+@media(max-width:600px){.lin-info{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.lin-figure{max-width:760px;margin:0 auto 24px}.lin-figure figcaption{text-align:center}.lin-flux{margin:0 0 12px}
+.lin-sources{margin-top:16px;font-size:12px;line-height:18px;color:var(--muted)}.lin-sources ul{margin:4px 0 0;padding-left:18px}.lin-sources a{color:inherit}

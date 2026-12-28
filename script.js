@@ -11,7 +11,7 @@ const blankMode=()=>({hot:'',cold:'',rows:blankRows()});
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const blankGroup=(name='우리 조')=>({id:uid(),name,modes:{counter:blankMode(),parallel:blankMode()}});
 const DEFAULTS={di:'14.28',do:'15.88',length:'1500',density:'1.00',cp:'4184',temperaturePlaces:1,significant:3};
-const MODULES={heat:{name:'이중관식 열교환기',category:'열전달',create:name=>({version:1,id:uid(),module:'heat',name,updated:new Date().toISOString(),spec:clone(DEFAULTS),groups:[blankGroup()]})}};
+const MODULES={heat:{name:'이중관식 열교환기',category:'열전달',create:name=>({version:1,id:uid(),module:'heat',name,updated:new Date().toISOString(),spec:clone(DEFAULTS),groups:[blankGroup()]}),example:'예: 4주차 열교환기'},linear:LINEAR};
 function specValues(spec){
  const di=N(spec.di)/1000,do_=N(spec.do)/1000,L=N(spec.length)/1000,rho=N(spec.density),cp=N(spec.cp);
  if(![di,do_,L,rho,cp].every(v=>valid(v)&&v>0)||do_<=di)return null;
@@ -39,6 +39,7 @@ function predict({hi,ci,vh,vc,U},key,p){
  return {hi,ho,ci,co,q,U,eps,NTU,lm:lmtd(hi-(key==='counter'?co:ci),ho-(key==='counter'?ci:co))};
 }
 function safeProject(raw){
+ if(raw?.module==='linear')return linSafe(raw);
  if(!raw||raw.module!=='heat'||raw.version!==1||typeof raw.name!=='string'||!raw.name.trim()||!Array.isArray(raw.groups)||!raw.groups.length||raw.groups.length>80)return null;
  const rawVal=x=>typeof x==='string'&&x.length<100?x:typeof x==='number'&&valid(x)?String(x):'';
  const p=MODULES.heat.create(raw.name.trim().slice(0,100));p.id=typeof raw.id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(raw.id)?raw.id:uid();p.updated=typeof raw.updated==='string'?raw.updated:p.updated;
@@ -80,18 +81,19 @@ function render(){
  if(!project){renderHome();return}
  E('rail').innerHTML=B(icon('collapse'),'collapse','collapse-button','aria-label="도구 메뉴 접기/펼치기"')+[
  ['data','table','실험 데이터'],['calc','calculator','결과 산출'],['graph','chart-line','데이터 분석'],['verify','arrows-exchange','결과 검증'],['export','file-text','내보내기'],['theory','book','실험 이론'],['sim','sliders','시뮬레이터']
- ].map(([k,i,t],idx)=>(idx===5?'<div class="tool-sep"></div>':'')+'<button class="tool" title="'+t+'" aria-label="'+t+'" aria-current="'+(page===k)+'" data-action="page" data-page="'+k+'"><span class="icon-tile">'+icon(i)+'</span><span class="tool-label">'+t+'</span></button>').join('');
+ ].filter(([k])=>!MODULES[project.module].pages||MODULES[project.module].pages[k]).map(([k,i,t])=>(k==='theory'?'<div class="tool-sep"></div>':'')+'<button class="tool" title="'+t+'" aria-label="'+t+'" aria-current="'+(page===k)+'" data-action="page" data-page="'+k+'"><span class="icon-tile">'+icon(i)+'</span><span class="tool-label">'+t+'</span></button>').join('');
  E('main').innerHTML='<div class="workspace" id="workspace"></div>';
- const fn={data:renderData,calc:renderCalc,graph:renderGraph,verify:renderVerify,export:renderExport,theory:renderTheory,sim:renderSim}[page];fn();
+ const fn=(MODULES[project.module].pages||{data:renderData,calc:renderCalc,graph:renderGraph,verify:renderVerify,export:renderExport,theory:renderTheory,sim:renderSim})[page];fn();
 }
 function renderHome(){
  const available=projects.slice().sort((a,b)=>b.updated.localeCompare(a.updated));
  E('main').innerHTML='<div class="heading"><h1>내 실험</h1><div class="actions">'+action('불러오기','import')+B('+ 새 실험','new','primary')+'</div></div>'+(available.length?'<div class="project-list">'+available.map(p=>'<div class="project-row"><button class="project-open" data-action="open" data-id="'+esc(p.id)+'">'+icon('file-text')+'<div><strong>'+esc(p.name)+'</strong><small>'+MODULES[p.module].name+'</small></div></button><span class="project-meta note">'+esc(p.updated.slice(0,10))+'</span>'+action('백업','backup-id','quiet','data-id="'+esc(p.id)+'"')+action('삭제','delete-id','quiet','data-id="'+esc(p.id)+'"')+'</div>').join('')+'</div>':'<div class="empty">새 실험을 만들어 데이터를 기록하고 분석하세요.</div>')+'<p class="notice">프로젝트는 현재 브라우저에 저장됩니다. 다른 기기에서 사용하려면 백업 파일을 내보내세요.</p>';
 }
 function showDialog(html){E('dialog').innerHTML=html;E('dialog').showModal()}
-function newProject(){dialogMode='select';showDialog('<h2>실험 선택</h2><button class="module" data-action="choose"><span><strong>이중관식 열교환기</strong><small>열전달</small></span><span>›</span></button><div class="actions">'+action('취소','close','quiet')+'</div>')}
-function chooseModule(){dialogMode='create';E('dialog').innerHTML='<h2>새 실험</h2><p class="muted">이중관식 열교환기</p><label for="project-name">프로젝트 이름</label><input id="project-name" class="text" placeholder="예: 4주차 열교환기" maxlength="100"><p id="dialog-error" class="error-msg"></p><div class="actions">'+action('이전','choose-back','quiet')+action('실험 시작','create','primary')+'</div>';E('project-name').focus()}
-function createProject(){const name=E('project-name').value.trim();if(!name){E('dialog-error').textContent='이름을 입력하세요.';return}const p=MODULES.heat.create(name);projects.push(p);E('dialog').close();openProject(p.id);save()}
+let newModule='heat';
+function newProject(){dialogMode='select';showDialog('<h2>실험 선택</h2>'+Object.entries(MODULES).map(([id,m])=>'<button class="module" data-action="choose" data-module="'+id+'"><span><strong>'+m.name+'</strong><small>'+m.category+'</small></span><span>›</span></button>').join('')+'<div class="actions">'+action('취소','close','quiet')+'</div>')}
+function chooseModule(id){newModule=id;const m=MODULES[id];dialogMode='create';E('dialog').innerHTML='<h2>새 실험</h2><p class="muted">'+m.name+'</p><label for="project-name">프로젝트 이름</label><input id="project-name" class="text" placeholder="'+m.example+'" maxlength="100"><p id="dialog-error" class="error-msg"></p><div class="actions">'+action('이전','choose-back','quiet')+action('실험 시작','create','primary')+'</div>';E('project-name').focus()}
+function createProject(){const name=E('project-name').value.trim();if(!name){E('dialog-error').textContent='이름을 입력하세요.';return}const p=MODULES[newModule].create(name);projects.push(p);E('dialog').close();openProject(p.id);save()}
 function groupTabs(){return '<div class="group-tabs">'+project.groups.map((g,i)=>action(g.name,'group','group-tab','data-index="'+i+'" aria-pressed="'+(i===groupIndex)+'"')).join('')+action('+ 비교 데이터','add-group','quiet')+'</div>'}
 function header(title,actions=''){return '<div class="heading"><h1>'+title+'</h1><div class="actions">'+actions+'</div></div>'}
 function statusMode(k){let r=result(k);return r.ok?'<span class="good">계산 가능</span>':'<span class="'+(r.condition?'warning':'muted')+'">'+esc(r.reason)+'</span>'}
@@ -116,7 +118,7 @@ function updateData(){
  document.querySelectorAll('[data-mode][data-row]').forEach(el=>{let v=N(el.value);el.setAttribute('aria-invalid',String(el.value!==''&&!(valid(v)&&v>=0&&v<100)))});
  document.querySelectorAll('[data-flow]').forEach(el=>el.setAttribute('aria-invalid',String(el.value!==''&&!(N(el.value)>0))));
 }
-function afterEdit(){save();if(page==='data')updateData()}
+function afterEdit(){save();if(page==='data')(MODULES[project.module].update||updateData)()}
 const cols=[['qh','온수 방출열','kW',fmtQ],['qc','냉수 흡수열','kW',fmtQ],['q','평균 전열량','kW',fmtQ],['lm','대수평균온도차','K',fmtTemp],['Ui','내표면 기준 Uᵢ','W/(m²·K)',sig],['Uo','외표면 기준 Uₒ','W/(m²·K)',sig],['U','평균면적 기준 U','W/(m²·K)',sig]];
 function calcTable(){const results=Object.keys(MW).map(k=>result(k));return '<table class="result-table"><thead><tr><th>항목</th><th>향류</th><th>병류</th></tr></thead><tbody>'+cols.map(([key,label,unit,fmt])=>'<tr><td>'+label+' <span class="note">('+unit+')</span></td>'+results.map(r=>'<td>'+(r.ok?fmt(r[key]):'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
 const fml=s=>'<span class="formula-line">'+s+'</span>';
@@ -279,15 +281,16 @@ function csvCell(v){let s=String(v??'');if(/^[=+@-]/.test(s)&&!/^[-+]?(?:\d+\.?\
 function csv(rows){return '\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')}
 function rawCSV(){const rows=[['그룹','흐름','회차','온수 유량 (L/min)','냉수 유량 (L/min)','T1 (°C)','T2 (°C)','t1 (°C)','t2 (°C)']];project.groups.forEach(g=>Object.keys(MW).forEach(k=>{let m=g.modes[k];m.rows.forEach((r,i)=>rows.push([g.name,MW[k],i+1,m.hot,m.cold,...r]))}));exportFile(safeName(project.name)+'_raw.csv',csv(rows),'text/csv;charset=utf-8')}
 function resultsCSV(){const rows=[['그룹','흐름',...cols.map(c=>c[1]+' ('+c[2]+')'),'상태']];project.groups.forEach(g=>Object.keys(MW).forEach(k=>{let r=result(k,g);rows.push([g.name,MW[k],...cols.map(([key,_,u,fmt])=>r.ok?fmt(r[key]):'—'),r.ok?'계산 가능':r.reason])}));exportFile(safeName(project.name)+'_results.csv',csv(rows),'text/csv;charset=utf-8')}
-function formulaText(){return project.name+' / '+activeGroup().name+'\n대입값과 결과는 표시용 반올림(≈)을 적용하며 내부 계산은 원정밀도를 유지합니다.\n\n'+Object.keys(MW).map(k=>MW[k]+'\n'+formulaLines(k,result(k)).join('\n')).join('\n\n')}
+function formulaText(){const own=MODULES[project.module].formulaText;if(own)return own();returnproject.name+' / '+activeGroup().name+'\n대입값과 결과는 표시용 반올림(≈)을 적용하며 내부 계산은 원정밀도를 유지합니다.\n\n'+Object.keys(MW).map(k=>MW[k]+'\n'+formulaLines(k,result(k)).join('\n')).join('\n\n')}
 async function copyFormula(){const t=formulaText();try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(t);else{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();if(!ok)throw Error()}notify('계산식을 복사했습니다.')}catch(e){exportFile(safeName(project.name)+'_formulas.txt',t);notify('복사를 사용할 수 없어 TXT로 저장했습니다.')}}
 function graphExport(png){if(!activePlot){notify('내보낼 그래프가 없습니다.');return}const svg=activePlot.replace('viewBox="0 0 660 330"','width="660" height="330" viewBox="0 0 660 330"').replace('<rect','<style>text{font-family:Arial,sans-serif;font-size:12px;fill:#202124}.axis-title{font-size:13px}</style><rect');const blob=new Blob([svg],{type:'image/svg+xml;charset=utf-8'});let name=safeName(project.name)+'_graph';if(!png){exportFile(name+'.svg',blob);return}let url=URL.createObjectURL(blob),img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=1320;c.height=660;let ctx=c.getContext('2d');ctx.scale(2,2);ctx.fillStyle='#fff';ctx.fillRect(0,0,660,330);ctx.drawImage(img,0,0);c.toBlob(b=>{if(b)exportFile(name+'.png',b,'image/png');else notify('PNG 생성에 실패했습니다.');URL.revokeObjectURL(url)},'image/png')};img.onerror=()=>{URL.revokeObjectURL(url);notify('PNG 생성에 실패했습니다. SVG로 저장하세요.')};img.src=url}
 function askGroup(){showDialog('<h2>비교 데이터 추가</h2><label for="group-name">그룹 이름</label><input id="group-name" class="text" value="'+esc('비교 조 '+project.groups.length)+'" maxlength="60"><div class="actions">'+action('취소','close','quiet')+action('추가','create-group','primary')+'</div>');E('group-name').focus();E('group-name').select()}
 function loadExample(){if(!confirm('선택 그룹의 측정값을 보고서 예시 데이터로 교체할까요?'))return;let g=activeGroup();g.modes.counter={hot:'4',cold:'6',rows:[['60','53','30','26'],['60','53','30','26'],['61','53','30','26']]};g.modes.parallel={hot:'4',cold:'6',rows:[['60','53','30','25'],['60','53','30','25'],['61','53','31','25']]};if(!g.name.includes('(예시)'))g.name+=' (예시)';simState=null;save();render()}
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action;
+ const own=project&&MODULES[project.module].actions?.[a];if(own){own(b);return}
  switch(a){
-  case 'new':newProject();break;case 'choose':chooseModule();break;case 'choose-back':E('dialog').close();newProject();break;case 'close':E('dialog').close();break;case 'create':createProject();break;case 'open':openProject(b.dataset.id);break;case 'home':home();break;case 'backup':backup();break;case 'delete-id':{let p=projects.find(p=>p.id===b.dataset.id);if(p)showDialog('<h2>실험 삭제</h2><p>'+esc(p.name)+' ('+esc(p.updated.slice(0,10))+')</p><p class="muted">삭제하면 되돌릴 수 없습니다. 필요하면 먼저 백업하세요.</p><div class="actions">'+action('취소','close','quiet')+action('삭제','confirm-delete','primary','data-id="'+esc(p.id)+'"')+'</div>');break}case 'confirm-delete':projects=projects.filter(p=>p.id!==b.dataset.id);E('dialog').close();save();render();break;case 'backup-id':{let p=projects.find(p=>p.id===b.dataset.id);if(p)exportFile(safeName(p.name)+'.lapmate.json',JSON.stringify(p,null,2),'application/json');break}
+  case 'new':newProject();break;case 'choose':chooseModule(b.dataset.module);break;case 'choose-back':E('dialog').close();newProject();break;case 'close':E('dialog').close();break;case 'create':createProject();break;case 'open':openProject(b.dataset.id);break;case 'home':home();break;case 'backup':backup();break;case 'delete-id':{let p=projects.find(p=>p.id===b.dataset.id);if(p)showDialog('<h2>실험 삭제</h2><p>'+esc(p.name)+' ('+esc(p.updated.slice(0,10))+')</p><p class="muted">삭제하면 되돌릴 수 없습니다. 필요하면 먼저 백업하세요.</p><div class="actions">'+action('취소','close','quiet')+action('삭제','confirm-delete','primary','data-id="'+esc(p.id)+'"')+'</div>');break}case 'confirm-delete':projects=projects.filter(p=>p.id!==b.dataset.id);E('dialog').close();save();render();break;case 'backup-id':{let p=projects.find(p=>p.id===b.dataset.id);if(p)exportFile(safeName(p.name)+'.lapmate.json',JSON.stringify(p,null,2),'application/json');break}
   case 'import':E('import-file').click();break;case 'collapse':document.body.classList.toggle('collapsed');break;
   case 'page':page=b.dataset.page;if(page==='sim')simState=null;render();window.scrollTo(0,0);break;
   case 'group':groupIndex=Number(b.dataset.index);simState=null;render();break;
