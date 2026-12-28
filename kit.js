@@ -122,7 +122,7 @@ function kitSimPage(){
 function kitSend3d(){
  const def=kitDef(),frame=E('kit-sim-frame');if(!frame||!def?.model3d)return;
  const v=Object.fromEntries(Object.entries(kitSim.v).map(([k,x])=>[k,N(x)]));
- frame.contentWindow.postMessage(def.model3d.message(v,project.spec),'*');
+ frame.contentWindow.postMessage(def.model3d.message(v,project.spec,activeGroup(),kitCalc()),'*');
 }
 addEventListener('message',e=>{const f=E('kit-sim-frame'),h=e.data?.lapKitHeight;if(f&&e.source===f.contentWindow&&Number.isFinite(h)&&h>0)f.style.height=Math.ceil(h)+'px'});
 function kitSimOutput(){

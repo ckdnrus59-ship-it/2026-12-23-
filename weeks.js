@@ -230,6 +230,8 @@ kitModule({
  ],
  theory:[['분배계수','K_D = C_A/C_B','섞이지 않는 두 용매에 녹은 용질의 농도비는 일정합니다.'],['나눠 추출하기','남은 비율 = [V_w/(V_w + K V_o)]^n','같은 양의 용매는 한 번에 쓰는 것보다 여러 번 나눠 쓰는 편이 효과적입니다.'],['CaCO₃','탄닌을 물층에 남김','산성인 탄닌을 염으로 바꿔 유기층으로 넘어오지 않게 하고 카페인이 자유 형태로 있게 합니다.'],['CH₂Cl₂','밀도 1.33 g/mL, 끓는점 39.6 ℃','카페인을 잘 녹이고 물과 섞이지 않으며 아래층이 되고 쉽게 증발시킬 수 있습니다. 흡입하지 않도록 주의합니다.'],['포화 NaCl','염석 효과','물에 대한 카페인의 용해도를 낮추고 에멀션 분리를 돕습니다.'],['Na₂SO₄','건조제','유기층에 남은 물을 제거합니다.']],
  sources:[['티백 함량 25.9 mg: 결과보고서에서 사용한 제품 값 (제품이 다르면 바꿔 주세요)',''],['분배계수는 가정값입니다. 문헌이나 실험 조건에 맞게 바꿔 주세요.','']],
+ /* 3D model: the five steps of the manual, driven by the values below. */
+ model3d:{src:'sim3d-extract.html',message:(v,s,g,r)=>({lapExtract:{K:v.K,Vo:v.Vo,n:v.n,Vw:kN(s.Vw),bags:kN(s.bags),mg:kN(s.mg),m:r&&r.m>0?r.m:null}})},
  sim:{title:'추출 횟수와 용매량 예측',fields:[['K','분배계수','',9],['Vo','1회 용매','mL',6],['n','횟수','회',5]],
   run:(v,g,r,s)=>{const Vw=kN(s.Vw);if(!(v.K>0&&v.Vo>0&&v.n>=1&&v.n<=50&&Vw>0))return null;const n=Math.round(v.n),f=exFrac(v.K,Vw,v.Vo,n),once=exFrac(v.K,Vw,v.Vo*n,1);
    return {svg:drawChart({series:[kSeries(0,'나눠서 추출',Array.from({length:n},(_,i)=>({x:i+1,y:exFrac(v.K,Vw,v.Vo,i+1)*100})),{connect:true,dash:'none'}),kSeries(1,'한 번에 모두',[{x:1,y:once*100}])],xLabel:'추출 횟수',yLabel:'누적 추출률 (%)'}),rows:[['누적 추출률 (%)',kNum(f*100,1)],['한 번에 '+v.Vo*n+' mL (%)',kNum(once*100,1)],['남는 비율 (%)',kNum((1-f)*100,1)]]}},
