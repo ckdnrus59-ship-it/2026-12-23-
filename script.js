@@ -11,7 +11,7 @@ const blankMode=()=>({hot:'',cold:'',rows:blankRows()});
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const blankGroup=(name='우리 조')=>({id:uid(),name,modes:{counter:blankMode(),parallel:blankMode()}});
 const DEFAULTS={di:'14.28',do:'15.88',length:'1500',density:'1.00',cp:'4184',temperaturePlaces:1,significant:3};
-const MODULES={heat:{name:'이중관식 열교환기',category:'열전달',create:name=>({version:1,id:uid(),module:'heat',name,updated:new Date().toISOString(),spec:clone(DEFAULTS),groups:[blankGroup()]}),example:'예: 4주차 열교환기'},linear:LINEAR};
+const MODULES={heat:{name:'이중관식 열교환기',category:'열전달',create:name=>({version:1,id:uid(),module:'heat',name,updated:new Date().toISOString(),spec:clone(DEFAULTS),groups:[blankGroup()]}),example:'예: 4주차 열교환기'},linear:LINEAR,adsorb:ADSORB};
 function specValues(spec){
  const di=N(spec.di)/1000,do_=N(spec.do)/1000,L=N(spec.length)/1000,rho=N(spec.density),cp=N(spec.cp);
  if(![di,do_,L,rho,cp].every(v=>valid(v)&&v>0)||do_<=di)return null;
@@ -40,6 +40,7 @@ function predict({hi,ci,vh,vc,U},key,p){
 }
 function safeProject(raw){
  if(raw?.module==='linear')return linSafe(raw);
+ if(raw?.module==='adsorb')return adSafe(raw);
  if(!raw||raw.module!=='heat'||raw.version!==1||typeof raw.name!=='string'||!raw.name.trim()||!Array.isArray(raw.groups)||!raw.groups.length||raw.groups.length>80)return null;
  const rawVal=x=>typeof x==='string'&&x.length<100?x:typeof x==='number'&&valid(x)?String(x):'';
  const p=MODULES.heat.create(raw.name.trim().slice(0,100));p.id=typeof raw.id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(raw.id)?raw.id:uid();p.updated=typeof raw.updated==='string'?raw.updated:p.updated;
@@ -172,9 +173,9 @@ function drawChart({series,xLabel,yLabel,category=[],xForce=null,yForce=null,leg
  function marker(x,y,o){return o.shape==='triangle'?svgNode('path',{d:'M '+x+' '+(y-5)+' l -5 9 h 10 z',fill:o.color}):svgNode('circle',{cx:x,cy:y,r:4,fill:o.color})}
  series.forEach(o=>{
   if(o.connect&&o.points.length>1){content+=svgNode('polyline',{points:o.points.map(p=>X(p.x)+','+Y(p.y)).join(' '),fill:'none',stroke:o.color,'stroke-width':1.6,'stroke-dasharray':o.dash||'5 4'})}
-  o.points.forEach(p=>{if(valid(p.x)&&valid(p.y))content+='<g>'+marker(X(p.x),Y(p.y),o)+svgNode('title',{},p.label||o.label)+'</g>'})
+  if(!o.noMarker)o.points.forEach(p=>{if(valid(p.x)&&valid(p.y))content+='<g>'+marker(X(p.x),Y(p.y),o)+svgNode('title',{},p.label||o.label)+'</g>'})
  });
- if(legend){let lx=L+4;series.filter(o=>o.points.length).forEach(o=>{content+=marker(lx+5,11,o)+txt(lx+15,15,o.label,{'text-anchor':'start','font-size':11});lx+=Math.max(90,o.label.length*12+25)})}
+ if(legend){let lx=L+4;series.filter(o=>o.points.length&&o.label).forEach(o=>{content+=marker(lx+5,11,o)+txt(lx+15,15,o.label,{'text-anchor':'start','font-size':11});lx+=Math.max(90,o.label.length*12+25)})}
  const svg='<svg xmlns="http://www.w3.org/2000/svg" class="plot-svg" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="'+esc(yLabel+' / '+xLabel)+'">'+content+'</svg>';
  activePlot=svg;return svg;
 }

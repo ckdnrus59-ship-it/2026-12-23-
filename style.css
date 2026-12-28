@@ -18,3 +18,4 @@
 @media(max-width:600px){.lin-info{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .lin-figure{max-width:760px;margin:0 auto 24px}.lin-figure figcaption{text-align:center}.lin-flux{margin:0 0 12px}
 .lin-sources{margin-top:16px;font-size:12px;line-height:18px;color:var(--muted)}.lin-sources ul{margin:4px 0 0;padding-left:18px}.lin-sources a{color:inherit}
+.flow-set.ad-naoh{gap:12px 24px;margin-bottom:20px}.ad-result{padding-left:24px;border-left:1px solid var(--line);line-height:32px;white-space:nowrap}.ad-result strong{margin-left:4px}
