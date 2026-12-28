@@ -93,7 +93,8 @@ function renderHome(){
 }
 function showDialog(html){E('dialog').innerHTML=html;E('dialog').showModal()}
 let newModule='heat';
-function newProject(){dialogMode='select';showDialog('<h2>실험 선택</h2>'+Object.entries(MODULES).map(([id,m])=>'<button class="module" data-action="choose" data-module="'+id+'"><span><strong>'+m.name+'</strong><small>'+m.category+'</small></span><span>›</span></button>').join('')+'<div class="actions">'+action('취소','close','quiet')+'</div>')}
+const WEEKS={linear:2,heat:4,adsorb:6,diffusion:7,vle:9,crystal:12,extract:13,fuelcell:14};
+function newProject(){dialogMode='select';showDialog('<h2>실험 선택</h2>'+Object.entries(MODULES).sort(([a],[b])=>WEEKS[a]-WEEKS[b]).map(([id,m],i)=>'<button class="module" data-action="choose" data-module="'+id+'"><span><strong>'+(i+1)+'. '+m.name+'</strong><small>'+m.category+'</small></span><span>›</span></button>').join('')+'<div class="actions">'+action('취소','close','quiet')+'</div>')}
 function chooseModule(id){newModule=id;const m=MODULES[id];dialogMode='create';E('dialog').innerHTML='<h2>새 실험</h2><p class="muted">'+m.name+'</p><label for="project-name">프로젝트 이름</label><input id="project-name" class="text" placeholder="'+m.example+'" maxlength="100"><p id="dialog-error" class="error-msg"></p><div class="actions">'+action('이전','choose-back','quiet')+action('실험 시작','create','primary')+'</div>';E('project-name').focus()}
 function createProject(){const name=E('project-name').value.trim();if(!name){E('dialog-error').textContent='이름을 입력하세요.';return}const p=MODULES[newModule].create(name);projects.push(p);E('dialog').close();openProject(p.id);save()}
 function groupTabs(){return '<div class="group-tabs">'+project.groups.map((g,i)=>action(g.name,'group','group-tab','data-index="'+i+'" aria-pressed="'+(i===groupIndex)+'"')).join('')+action('+ 비교 데이터','add-group','quiet')+'</div>'}
