@@ -26,6 +26,8 @@ const kCurve=(i,label,points)=>({label,color:KIT_STYLE[i%6][0],noMarker:true,con
 const kSheet=(head,rows)=>'<div class="data-wrap"><table class="data-table kit-table"><thead><tr>'+head.map(h=>'<th>'+esc(h[0])+(h[1]?'<span>'+esc(h[1])+'</span>':'')+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+esc(String(c))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 const kSheets=list=>list.map(s=>'<h2 class="lin-title">'+esc(s.title)+'</h2><div class="section">'+kSheet(s.head,s.rows)+'</div>').join('');
 
+/* Delete button at the end of a data row (used by every module's table). */
+const rowDelete=(i,count,attr='')=>'<td class="row-del"><button type="button" data-action="del-row" data-row="'+i+'" '+attr+' title="'+(i+1)+'번째 행 삭제" aria-label="'+(i+1)+'번째 행 삭제" '+(count<=1?'disabled':'')+'>×</button></td>';
 const kitDef=()=>KIT_DEFS[project?.module];
 const kitCols=(t,g)=>typeof t.cols==='function'?t.cols(g):t.cols;
 const kitRows=t=>t.rows.map(r=>r.slice());
@@ -57,16 +59,16 @@ const kitSection=g=>g.name;
 /* ── 실험 데이터 ── */
 function kitTable(tb,g){
  const cols=kitCols(tb,g),rows=g.t[tb.key];
- const head=cols.map(([l,u],j)=>'<th id="kh-'+tb.key+'-'+j+'">'+esc(l)+(u?'<span>'+esc(u)+'</span>':'')+'</th>').join('');
- const body=rows.map((r,i)=>'<tr>'+cols.map(([l,,type],j)=>'<td><input class="cell'+(type==='text'?' kit-text':'')+'" '+(type==='text'?'type="text"':'type="number" step="any"')+' data-ktable="'+tb.key+'" data-krow="'+i+'" data-kcol="'+j+'" value="'+esc(r[j]??'')+'" aria-label="'+esc(l)+' '+(i+1)+'행"></td>').join('')+'</tr>').join('');
+ const head=cols.map(([l,u],j)=>'<th id="kh-'+tb.key+'-'+j+'">'+esc(l)+(u?'<span>'+esc(u)+'</span>':'')+'</th>').join('')+(tb.add===false?'':'<th class="row-del"></th>');
+ const body=rows.map((r,i)=>'<tr>'+cols.map(([l,,type],j)=>'<td><input class="cell'+(type==='text'?' kit-text':'')+'" '+(type==='text'?'type="text"':'type="number" step="any"')+' data-ktable="'+tb.key+'" data-krow="'+i+'" data-kcol="'+j+'" value="'+esc(r[j]??'')+'" aria-label="'+esc(l)+' '+(i+1)+'행"></td>').join('')+(tb.add===false?'':rowDelete(i,rows.length,'data-ktable="'+tb.key+'"'))+'</tr>').join('');
  return '<h2 class="lin-title">'+esc(tb.title)+'</h2><div class="data-wrap"><table class="data-table kit-table"><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div>'+
- (tb.add===false?'<div class="section"></div>':'<div class="input-foot section"><button class="quiet" data-action="add-row" data-ktable="'+tb.key+'">+ 행 추가</button><button class="quiet" data-action="remove-row" data-ktable="'+tb.key+'" '+(rows.length<=1?'disabled':'')+'>마지막 행 삭제</button></div>');
+ (tb.add===false?'<div class="section"></div>':'<div class="input-foot section"><button class="quiet" data-action="add-row" data-ktable="'+tb.key+'">+ 행 추가</button></div>');
 }
 function kitData(){
  const def=kitDef(),g=activeGroup(),p=project.spec;
  E('workspace').innerHTML=header('실험 데이터',action('예시 데이터 불러오기','sample')+action('비우기','clear','quiet'))+
  '<details class="spec"><summary>실험 조건 · 상수</summary><div class="field-grid">'+def.spec.map(([k,l,u])=>field(l,k,p[k],u,'kspec')).join('')+'</div><div class="field-grid"><label>결과 표시 <select data-display="significant">'+option('유효숫자 3자리',3,p.significant)+option('유효숫자 2자리',2,p.significant)+'</select></label></div></details>'+
- groupTabs()+'<div class="section-heading"><h2>'+esc(g.name)+'</h2>'+(groupIndex>0?action('이 조건 삭제','delete-group','quiet'):'')+'</div>'+
+ groupTabs()+'<div class="section-heading"><h2>'+esc(g.name)+'</h2>'+'</div>'+
  (def.fields.length?'<div class="flow-set">'+def.fields.map(([k,l,u])=>field(l,k,g.f[k],u,'kfield')).join('')+'</div>':'')+
  def.tables.map(tb=>kitTable(tb,g)).join('')+
  '<div class="input-foot"><span class="note" id="kit-status"></span>'+action('결과 산출','page','primary','data-page="calc"')+'</div>';
@@ -113,20 +115,27 @@ function kitTheoryPage(){E('workspace').innerHTML=header('실험 이론')+'<div 
 /* ── 시뮬레이터 (3D 구동 모델 자리는 비워 둔다) ── */
 function kitSimPage(){
  const def=kitDef(),g=activeGroup();
- if(kitSim.group!==g.id)kitSim={group:g.id,v:Object.fromEntries(def.sim.fields.map(([k,,,d])=>[k,String(d)]))};
+ if(kitSim.group!==g.id)kitSim={group:g.id,edit:{}};
+ const shown=kitValues();
  E('workspace').innerHTML=header('시뮬레이터',action('처음 값으로','sim-reset'))+groupTabs()+(def.model3d?'<iframe class="sim-frame" id="kit-sim-frame" src="'+def.model3d.src+'" title="'+def.name+' 3D 모형"></iframe>':'<div class="sim-placeholder" id="sim-slot"><strong>3D 구동 모델 자리</strong><span class="note">모델 코드를 받으면 이 칸에 연결합니다.</span></div>')+
- '<h2 class="lin-title">'+esc(def.sim.title)+'</h2><div class="flow-set">'+def.sim.fields.map(([k,l,u])=>'<label class="field">'+esc(l)+' <input class="number" type="number" step="any" data-ksim="'+k+'" value="'+esc(kitSim.v[k])+'"> <span class="unit">'+esc(u)+'</span></label>').join('')+'</div><div id="kit-sim-output"></div>';
+ '<h2 class="lin-title">'+esc(def.sim.title)+'</h2><div class="flow-set">'+def.sim.fields.map(([k,l,u])=>'<label class="field">'+esc(l)+' <input class="number" type="number" step="any" data-ksim="'+k+'" value="'+esc(shown[k])+'"> <span class="unit">'+esc(u)+'</span></label>').join('')+'</div><div id="kit-sim-output"></div>';
  E('kit-sim-frame')?.addEventListener('load',kitSend3d);
  kitSimOutput();
 }
+/* Simulator settings: what the user typed, otherwise the default taken from the experiment data. */
+function kitValues(){
+ const def=kitDef(),g=activeGroup(),r=kitCalc();
+ return Object.fromEntries(def.sim.fields.map(([k,,,d])=>{if(Object.hasOwn(kitSim.edit||{},k))return [k,kitSim.edit[k]];const x=typeof d==='function'?d(g,project.spec,r):d;return [k,valid(x)?String(Number(x.toPrecision(5))):String(x)]}));
+}
+const kitNumbers=()=>Object.fromEntries(Object.entries(kitValues()).map(([k,x])=>[k,N(x)]));
 function kitSend3d(){
  const def=kitDef(),frame=E('kit-sim-frame');if(!frame||!def?.model3d)return;
- const v=Object.fromEntries(Object.entries(kitSim.v).map(([k,x])=>[k,N(x)]));
+ const v=kitNumbers();
  frame.contentWindow.postMessage(def.model3d.message(v,project.spec,activeGroup(),kitCalc()),'*');
 }
 addEventListener('message',e=>{const f=E('kit-sim-frame'),h=e.data?.lapKitHeight;if(f&&e.source===f.contentWindow&&Number.isFinite(h)&&h>0)f.style.height=Math.ceil(h)+'px'});
 function kitSimOutput(){
- const def=kitDef(),g=activeGroup(),v=Object.fromEntries(Object.entries(kitSim.v).map(([k,x])=>[k,N(x)]));
+ const def=kitDef(),g=activeGroup(),v=kitNumbers();
  kitSend3d();
  const out=Object.values(v).every(valid)?def.sim.run(v,g,kitCalc(),project.spec):null;
  if(!out){activePlot=null;E('kit-sim-output').innerHTML='<div class="empty">'+esc(def.sim.empty||'입력값과 실험 데이터를 확인하세요.')+'</div>';return}
@@ -161,7 +170,7 @@ function kitModule(def){
    sample:kitSample,
    clear:()=>{if(!confirm('선택 조건의 측정값을 비울까요?'))return;const g=activeGroup(),o=kitGroup(def,g.name.replace(' (예시)',''));g.name=o.name;g.f=o.f;g.t=o.t;save();render()},
    'add-row':b=>{const k=b.dataset.ktable,g=activeGroup(),rows=g.t[k];if(rows.length>=200){notify('행은 최대 200개까지 지원합니다.');return}rows.push(rows[0].map(()=>''));save();render()},
-   'remove-row':b=>{const rows=activeGroup().t[b.dataset.ktable];if(rows.length>1&&confirm('마지막 행을 삭제할까요?')){rows.pop();save();render()}},
+   'del-row':b=>{const rows=activeGroup().t[b.dataset.ktable],i=Number(b.dataset.row);if(rows.length>1&&confirm((i+1)+'번째 행을 삭제할까요?')){rows.splice(i,1);save();render()}},
    'sim-reset':()=>{kitSim={};kitSimPage()},
    'raw-csv':kitRawCSV,'results-csv':kitResultsCSV
   }
@@ -169,7 +178,7 @@ function kitModule(def){
 }
 document.addEventListener('input',e=>{
  const t=e.target;if(!kitDef())return;
- if(t.dataset.ksim!==undefined){kitSim.v[t.dataset.ksim]=t.value;kitSimOutput();return}
+ if(t.dataset.ksim!==undefined){(kitSim.edit??={})[t.dataset.ksim]=t.value;kitSimOutput();return}
  if(t.dataset.kspec!==undefined)project.spec[t.dataset.kspec]=t.value;
  else if(t.dataset.kfield!==undefined)activeGroup().f[t.dataset.kfield]=t.value;
  else if(t.dataset.krow!==undefined)activeGroup().t[t.dataset.ktable][Number(t.dataset.krow)][Number(t.dataset.kcol)]=t.value;

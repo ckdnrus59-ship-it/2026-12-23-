@@ -152,7 +152,7 @@ function meter(){
  else if(step==='heat'){title='가열 용해';const T=lerp(24,HOT,smooth(clamp(t/.5,0,1)));rows=reading('용액 온도',T.toFixed(0),'℃')+reading('불순 시료',data.m,'g')+reading('용매 (물)',data.V,'mL')+reading('아세트아닐라이드',pure().toFixed(3),'g');foot='시료의 '+data.frac+' % 를 아세트아닐라이드로 계산'}
  else if(step==='cool'){const T=temp(),S=solubility(T),g=solid(T);title='냉각 결정화';rows=reading('용액 온도',T.toFixed(1),'℃')+reading('물 용해도',S.toFixed(1),'g/L')+reading('용액에 남은 양',(pure()-g).toFixed(3),'g')+reading('석출된 결정',g.toFixed(3),'g')+reading('회수율 (이론)',pure()>0?(g/pure()*100).toFixed(1):'—','%');foot='용해도 표를 선형 보간한 평형 계산'}
  else if(step==='filter'){title='감압 여과';rows=reading('거른 온도',data.T,'℃')+reading('남는 결정',solid(data.T).toFixed(3),'g')+reading('여과액에 녹은 양',(pure()-solid(data.T)).toFixed(3),'g')+reading('세척',t>.6?'약 5':'—','mL');foot='세척·용기에 묻는 손실은 계산에 없음'}
- else{title='건조·칭량';rows=reading('이론 회수량',valid(data.theory)?data.theory.toFixed(4):solid(data.T).toFixed(4),'g')+reading('실제 회수량',valid(data.rec)?data.rec.toFixed(4):'—','g')+reading('수율',valid(data.yld)?data.yld.toFixed(1):'—','%');foot=valid(data.rec)?'실험 데이터에 입력한 무게':'실험 데이터에 무게를 입력하면 표시'}
+ else{title='건조·칭량';rows=reading('이론 회수량',valid(data.theory)?data.theory.toFixed(4):solid(data.T).toFixed(4),'g')+reading('실제 회수량',valid(data.rec)?data.rec.toFixed(4):'—','g')+reading('수율',valid(data.yld)?data.yld.toFixed(1):'—','%');foot=valid(data.rec)?'실험 데이터에 입력한 무게':'실제 값은 실험한 조건과 같을 때 표시'}
  $('meter').innerHTML='<h2>'+title+'</h2>'+rows+'<p>'+foot+'</p>';
 }
 function info(){$('note').textContent=STEPS.find(x=>x[0]===step)[2];

@@ -25,6 +25,14 @@ function dfCalc(g,s){
  return {T,p,gas,fit,D,cal,calFit,CM,liq};
 }
 const DF_DLIT=1.48e-5;
+ /* A simulator default: the entered value when it is a positive number, otherwise the manual's value. */
+const simDef=(x,d)=>N(x)>0?N(x):d;
+const lastOf=(a,d)=>a.length?a[a.length-1]:d;
+/* Week 9: mole fraction of methanol from the poured volumes. */
+const vleStart=(v,s)=>{const m=v.Vm*kN(s.rhoL)/kN(s.MM),w=v.Vw*kN(s.rhoW)/kN(s.MW);return v.Vm>0&&v.Vw>0?m/(m+w):NaN};
+/* Week 12: the weighed result only belongs to the conditions that were actually run. */
+const crSame=(v,s,g)=>v.m===N(g.f.mS)&&v.T===N(g.f.Tf)&&v.V===N(s.Vs)&&v.frac===N(s.frac);
+
 kitModule({
  id:'diffusion',name:'기-액 확산계수 측정',category:'물질전달',example:'예: 7주차 확산계수',
  spec:[['M','아세톤 분자량','g/mol','58.08'],['rho','아세톤 밀도','kg/m³','768.9'],['P','대기압','mmHg','760'],['A','Antoine A','','7.02447'],['B','Antoine B','','1161'],['C','Antoine C','','224'],['V','바깥 용기 액 부피','mL','700'],['x','모세관 길이','cm','0.1'],['r','모세관 반지름','cm','0.1'],['N','모세관 수','개','10']],
@@ -74,9 +82,9 @@ kitModule({
  theory:[['Fick 제1법칙','N<sub>A</sub> = −D<sub>AB</sub> dC<sub>A</sub>/dz','확산 플럭스는 농도 기울기에 비례합니다.'],['기체 확산 (모세관 증발)','z<sub>t</sub>² − z<sub>0</sub>² = 2cDMy<sub>A1</sub>t/(ρ y<sub>B,lm</sub>)','z² 변화를 시간에 대해 그리면 직선이 되고 기울기에서 D를 구합니다.'],['Fuller 추산식','D ∝ T^1.75 / [P(Σv_A^1/3 + Σv_B^1/3)²]','문헌 실험값이 없는 온도에서 기체 확산계수를 추산합니다. 확산 부피는 아세톤 66.86, 공기 20.1을 사용합니다.'],['액체 확산 (모세관 셀)','D = V x (dk/dt) / (C_M C π r² N)','바깥 증류수의 전도도 증가 속도로 NaCl이 빠져나온 속도를 구합니다.']],
  sources:[['Fuller 식과 확산 부피: University of Michigan, Elements of CRE 14장 예제','https://websites.umich.edu/~elements/7e/14chap/summary-example1.html'],['NaCl 확산계수(약 1.48×10⁻⁵ cm²/s, 원문 수치 확인 필요): Vitagliano & Lyons, J. Am. Chem. Soc. 78, 1549 (1956)','https://doi.org/10.1021/ja01589a011']],
  /* 3D model: gets the same slope as the prediction below. */
- model3d:{src:'sim3d-diffusion.html',message:(v,s)=>{const p=valid(v.T)?dfProps(v.T,s):null,ok=p&&v.z0>0&&v.t>0;return {lapDiffusion:ok?{temp:v.T,z0:v.z0,t:v.t,k:2*p.cM*p.D*p.y/(p.rhoM*p.ylm)*60,ps:p.pv,y:p.y}:null}}},
- sim:{title:'액면 위치 예측',fields:[['T','온도','℃',39],['z0','처음 위치','mm',18.57],['t','시간','min',50]],
-  run:(v,g,r,s)=>{const p=dfProps(v.T,s);if(!p||!(v.z0>0&&v.t>0))return null;const k=2*p.cM*p.D*p.y/(p.rhoM*p.ylm)*60,z=t=>Math.sqrt((v.z0/10)**2+k*t)*10;
+ model3d:{src:'sim3d-diffusion.html',message:(v,s)=>{const p=valid(v.T)?dfProps(v.T,{...s,P:v.P}):null,ok=p&&v.z0>0&&v.t>0;return {lapDiffusion:ok?{temp:v.T,z0:v.z0,t:v.t,k:2*p.cM*p.D*p.y/(p.rhoM*p.ylm)*60,ps:p.pv,y:p.y}:null}}},
+ sim:{title:'액면 위치 예측',fields:[['T','온도','℃',g=>simDef(g.f.T,39)],['z0','처음 위치','mm',(g,s,r)=>r.gas.length?r.gas[0][1]:18.57],['t','시간','min',(g,s,r)=>lastOf(r.gas,[50])[0]||50],['P','대기압','mmHg',(g,s)=>simDef(s.P,760)]],
+  run:(v,g,r,s)=>{const p=dfProps(v.T,{...s,P:v.P});if(!p||!(v.z0>0&&v.t>0))return null;const k=2*p.cM*p.D*p.y/(p.rhoM*p.ylm)*60,z=t=>Math.sqrt((v.z0/10)**2+k*t)*10;
    return {svg:drawChart({series:[kCurve(0,'예측',Array.from({length:40},(_,i)=>({x:v.t*i/39,y:z(v.t*i/39)}))),kSeries(1,'실험',r.gas.map(q=>({x:q[0],y:q[1]})))],xLabel:'시간 (min)',yLabel:'액면 위치 (mm)'}),rows:[['증기압 (mmHg)',kNum(p.pv,1)],['D 추산 (cm²/s)',kNum(p.D)],[v.t+'분 뒤 위치 (mm)',kNum(z(v.t),2)]]}},
   note:'Fuller 추산값을 쓴 이상적인 예측입니다. 점은 선택한 조건의 실험값입니다.'}
 });
@@ -138,10 +146,10 @@ kitModule({
  },
  theory:[['단증류','환류 없는 증류','끓여서 나온 증기를 바로 응축합니다. 증류가 진행될수록 잔류액의 저비점 성분(메탄올)이 줄고 끓는점이 올라갑니다.'],['표준선','w = (m_물 − m)/(m_물 − m_메탄올)','같은 비중병에 담은 시료의 질량을 0 wt%와 100 wt% 사이에서 직선으로 환산합니다.'],['Rayleigh 식','ln(L/L₀) = ∫ dx/(y − x)','단증류에서 남은 액의 양과 조성의 관계입니다.'],['평형표 참고','x = 0.95, y = 0.999','매뉴얼 표의 이 점은 다른 자료(y 약 0.979)와 차이가 있어 확인이 필요합니다.']],
  sources:[['평형표: 9주차 실험 매뉴얼 (메탄올-물, 1 atm)','']],
- model3d:{src:'sim3d-distill.html',message:v=>({lapDistill:v.x0>0&&v.x0<1&&v.f>0&&v.f<95?{x0:v.x0,f:v.f}:null})},
- sim:{title:'단증류 예측 (Rayleigh)',fields:[['x0','처음 메탄올 몰분율','',0.3],['f','증발시킨 비율','%',30]],
-  run:v=>{if(!(v.x0>0&&v.x0<1&&v.f>0&&v.f<95))return null;const steps=600,end=Math.log(1-v.f/100),dl=end/steps;let x=v.x0;const path=[{x:0,y:x}];for(let i=1;i<=steps;i++){x=Math.max(0,x+(vleYx(x)-x)*dl);if(i%20===0)path.push({x:(1-Math.exp(dl*i))*100,y:x})}const L=1-v.f/100,avg=(v.x0-L*x)/(1-L);
-   return {svg:drawChart({series:[kCurve(0,'잔류액 x',path),kCurve(1,'그 순간의 증기 y',path.map(p=>({x:p.x,y:vleYx(p.y)})))],xLabel:'증발시킨 몰 비율 (%)',yLabel:'메탄올 몰분율'}),rows:[['잔류액 x',kNum(x)],['유출액 평균 조성',kNum(avg)],['처음 끓는점 (℃)',kNum(vleTx(v.x0),1)],['남은 액의 끓는점 (℃)',kNum(vleTx(x),1)]]}},
+ model3d:{src:'sim3d-distill.html',message:(v,s)=>{const x0=vleStart(v,s);return {lapDistill:x0>0&&x0<1&&v.f>0&&v.f<95?{x0,f:v.f}:null}}},
+ sim:{title:'단증류 예측 (Rayleigh)',fields:[['Vm','처음 메탄올','mL',(g,s)=>simDef(s.Vm,400)],['Vw','처음 물','mL',(g,s)=>simDef(s.Vw,400)],['f','증발시킨 비율','%',30]],
+  run:(u,g,r,s)=>{const v={...u,x0:vleStart(u,s)};if(!(v.x0>0&&v.x0<1&&v.f>0&&v.f<95))return null;const steps=600,end=Math.log(1-v.f/100),dl=end/steps;let x=v.x0;const path=[{x:0,y:x}];for(let i=1;i<=steps;i++){x=Math.max(0,x+(vleYx(x)-x)*dl);if(i%20===0)path.push({x:(1-Math.exp(dl*i))*100,y:x})}const L=1-v.f/100,avg=(v.x0-L*x)/(1-L);
+   return {svg:drawChart({series:[kCurve(0,'잔류액 x',path),kCurve(1,'그 순간의 증기 y',path.map(p=>({x:p.x,y:vleYx(p.y)})))],xLabel:'증발시킨 몰 비율 (%)',yLabel:'메탄올 몰분율'}),rows:[['처음 메탄올 몰분율',kNum(v.x0)],['잔류액 x',kNum(x)],['유출액 평균 조성',kNum(avg)],['처음 끓는점 (℃)',kNum(vleTx(v.x0),1)],['남은 액의 끓는점 (℃)',kNum(vleTx(x),1)]]}},
   note:'매뉴얼 평형표를 선형 보간한 이상적인 단증류 예측입니다. 열손실과 부분 응축은 고려하지 않습니다.'}
 });
 
@@ -189,9 +197,9 @@ kitModule({
  theory:[['재결정','온도에 따른 용해도 차이','뜨거운 용매에 녹인 뒤 식혀서 원하는 물질만 다시 석출시킵니다.'],['용매의 조건','뜨거울 때 잘 녹고 차가울 때 안 녹음','정제할 물질과 반응하지 않고, 불순물은 차가워도 녹아 있거나 뜨거워도 녹지 않아야 합니다. 끓는점이 낮으면 건조가 쉽습니다.'],['냉각 속도','천천히: 큰 결정 / 빠르게: 작은 결정','너무 빠르면 작은 결정이 생겨 씻을 때 녹기 쉽고, 너무 느리면 큰 결정 속에 용매가 갇힐 수 있습니다.']],
  sources:[['용해도 기본값: 12주차 매뉴얼과 결과보고서의 값 (20·25 ℃, 끓는 물 1 g/20 mL)','']],
  /* 3D model: the five steps of the manual; the sim inputs drive dissolving, cooling and filtering. */
- model3d:{src:'sim3d-crystal.html',message:(v,s,g,r)=>({lapCrystal:{m:v.m,V:v.V,T:v.T,frac:kN(s.frac),sol:r.sol.filter(q=>valid(q[0])&&valid(q[1])).sort((a,b)=>a[0]-b[0]),rec:r.rec,theory:r.theory,yld:r.yield,obs:g.t.obs}})},
- sim:{title:'용매량과 냉각 온도에 따른 회수',fields:[['m','불순 시료','g',2],['V','용매(물)','mL',40],['T','식히는 온도','℃',24]],
-  run:(v,g,r,s)=>{const pure=v.m*kN(s.frac)/100,at=T=>{const S=kInterp(r.sol,T);return valid(S)?Math.max(0,pure-S*v.V/1000):NaN};if(!(v.m>0&&v.V>0)||!valid(at(v.T)))return null;
+ model3d:{src:'sim3d-crystal.html',message:(v,s,g,r)=>{const same=crSame(v,s,g);return {lapCrystal:{m:v.m,V:v.V,T:v.T,frac:v.frac,sol:r.sol.filter(q=>valid(q[0])&&valid(q[1])).sort((a,b)=>a[0]-b[0]),rec:same?r.rec:null,theory:same?r.theory:null,yld:same?r.yield:null,obs:g.t.obs}}}},
+ sim:{title:'용매량과 냉각 온도에 따른 회수',fields:[['m','불순 시료','g',g=>simDef(g.f.mS,2)],['frac','아세트아닐라이드 비율','wt%',(g,s)=>simDef(s.frac,80)],['V','용매(물)','mL',(g,s)=>simDef(s.Vs,40)],['T','식히는 온도','℃',g=>simDef(g.f.Tf,24)]],
+  run:(v,g,r,s)=>{const pure=v.m*v.frac/100,at=T=>{const S=kInterp(r.sol,T);return valid(S)?Math.max(0,pure-S*v.V/1000):NaN};if(!(v.m>0&&v.V>0&&v.frac>0&&v.frac<=100)||!valid(at(v.T)))return null;
    const curve=Array.from({length:61},(_,i)=>({x:20+i*80/60,y:at(20+i*80/60)/pure*100})).filter(p=>valid(p.y));
    return {svg:drawChart({series:[kCurve(0,'회수율',curve),kSeries(1,'선택 온도',[{x:v.T,y:at(v.T)/pure*100}])],xLabel:'식히는 온도 (℃)',yLabel:'이론 회수율 (%)'}),rows:[['이론 회수량 (g)',kNum(at(v.T))],['이론 회수율 (%)',kNum(at(v.T)/pure*100,1)],['용액에 남는 양 (g)',kNum(pure-at(v.T))]]}},
   empty:'식히는 온도는 용해도 표의 범위 안이어야 합니다.',note:'용해도 표를 선형 보간한 평형 계산입니다. 여과·세척 손실은 포함하지 않습니다.'}
@@ -233,9 +241,9 @@ kitModule({
  theory:[['분배계수','K_D = C_A/C_B','섞이지 않는 두 용매에 녹은 용질의 농도비는 일정합니다.'],['나눠 추출하기','남은 비율 = [V_w/(V_w + K V_o)]^n','같은 양의 용매는 한 번에 쓰는 것보다 여러 번 나눠 쓰는 편이 효과적입니다.'],['CaCO₃','탄닌을 물층에 남김','산성인 탄닌을 염으로 바꿔 유기층으로 넘어오지 않게 하고 카페인이 자유 형태로 있게 합니다.'],['CH₂Cl₂','밀도 1.33 g/mL, 끓는점 39.6 ℃','카페인을 잘 녹이고 물과 섞이지 않으며 아래층이 되고 쉽게 증발시킬 수 있습니다. 흡입하지 않도록 주의합니다.'],['포화 NaCl','염석 효과','물에 대한 카페인의 용해도를 낮추고 에멀션 분리를 돕습니다.'],['Na₂SO₄','건조제','유기층에 남은 물을 제거합니다.']],
  sources:[['티백 함량 25.9 mg: 결과보고서에서 사용한 제품 값 (제품이 다르면 바꿔 주세요)',''],['분배계수는 가정값입니다. 문헌이나 실험 조건에 맞게 바꿔 주세요.','']],
  /* 3D model: the five steps of the manual, driven by the values below. */
- model3d:{src:'sim3d-extract.html',message:(v,s,g,r)=>({lapExtract:{K:v.K,Vo:v.Vo,n:v.n,Vw:kN(s.Vw),bags:kN(s.bags),mg:kN(s.mg),m:r&&r.m>0?r.m:null}})},
- sim:{title:'추출 횟수와 용매량 예측',fields:[['K','분배계수','',9],['Vo','1회 용매','mL',6],['n','횟수','회',5]],
-  run:(v,g,r,s)=>{const Vw=kN(s.Vw);if(!(v.K>0&&v.Vo>0&&v.n>=1&&v.n<=50&&Vw>0))return null;const n=Math.round(v.n),f=exFrac(v.K,Vw,v.Vo,n),once=exFrac(v.K,Vw,v.Vo*n,1);
+ model3d:{src:'sim3d-extract.html',message:(v,s,g,r)=>({lapExtract:{K:v.K,Vo:v.Vo,n:v.n,Vw:v.Vw,bags:v.bags,mg:v.mg,m:r&&r.m>0&&['Vo','n','Vw','bags','mg'].every(k=>v[k]===kN(s[k]))?r.m:null}})},
+ sim:{title:'추출 횟수와 용매량 예측',fields:[['bags','티백 수','개',(g,s)=>simDef(s.bags,4)],['mg','티백 1개의 카페인','mg',(g,s)=>simDef(s.mg,25.9)],['Vw','수용액','mL',(g,s)=>simDef(s.Vw,80)],['Vo','1회 용매','mL',(g,s)=>simDef(s.Vo,6)],['n','횟수','회',(g,s)=>simDef(s.n,5)],['K','분배계수','',(g,s)=>simDef(s.K,9)]],
+  run:(v,g,r,s)=>{const Vw=v.Vw;if(!(v.K>0&&v.Vo>0&&v.n>=1&&v.n<=50&&Vw>0))return null;const n=Math.round(v.n),f=exFrac(v.K,Vw,v.Vo,n),once=exFrac(v.K,Vw,v.Vo*n,1);
    return {svg:drawChart({series:[kSeries(0,'나눠서 추출',Array.from({length:n},(_,i)=>({x:i+1,y:exFrac(v.K,Vw,v.Vo,i+1)*100})),{connect:true,dash:'none'}),kSeries(1,'한 번에 모두',[{x:1,y:once*100}])],xLabel:'추출 횟수',yLabel:'누적 추출률 (%)'}),rows:[['누적 추출률 (%)',kNum(f*100,1)],['한 번에 '+v.Vo*n+' mL (%)',kNum(once*100,1)],['남는 비율 (%)',kNum((1-f)*100,1)]]}},
   note:'평형에 도달하고 분배계수가 일정하다고 가정한 계산입니다.'}
 });
@@ -289,8 +297,8 @@ kitModule({
  theory:[['DMFC 연료극','CH₃OH + H₂O → CO₂ + 6H⁺ + 6e⁻','메탄올이 산화되며 수소 이온은 막을, 전자는 외부 회로를 지납니다.'],['DMFC 공기극','3/2 O₂ + 6H⁺ + 6e⁻ → 3H₂O','전체 반응은 CH₃OH + 3/2 O₂ → CO₂ + 2H₂O 입니다.'],['PEMFC','2H₂ + O₂ → 2H₂O','연료극 2H₂ → 4H⁺ + 4e⁻, 공기극 O₂ + 4H⁺ + 4e⁻ → 2H₂O 입니다.'],['전력','P = I V','전류와 전압의 곱입니다.'],['Crossover','메탄올의 막 투과','연료가 막을 지나 공기극에서 반응하면 연료가 낭비되고 전압이 낮아집니다.']],
  sources:[['U.S. DOE, Parts of a Fuel Cell','https://www.energy.gov/cmei/fuels/parts-fuel-cell']],
  /* 3D model: preparation, filling, inside the cell and the 1 Ω measurement of the selected concentration. */
- model3d:{src:'sim3d-fuelcell.html',message:(v,s,g,r)=>({lapFuel:{C:r.C,V2:kN(s.V2),V10:10*kN(s.V1)/1000*kN(s.MW)/(kN(s.rho)*kN(s.purity)/100),rows:r.rows.map(({t,I,V})=>({t,I,V}))}})},
- sim:{title:'연료 소모 예측 (Faraday 법칙)',fields:[['I','전류','A',0.04],['t','운전 시간','min',10],['V','셀 전압','V',0.03]],
+ model3d:{src:'sim3d-fuelcell.html',message:(v,s,g,r)=>({lapFuel:{C:v.C>0&&v.C<=10?v.C:null,V2:v.V2,V10:10*kN(s.V1)/1000*kN(s.MW)/(kN(s.rho)*kN(s.purity)/100),rows:v.C===r.C?r.rows.map(({t,I,V})=>({t,I,V})):[]}})},
+ sim:{title:'연료 소모 예측 (Faraday 법칙)',fields:[['C','메탄올 농도','M',g=>simDef(g.f.C,10)],['V2','희석 용액 부피','mL',(g,s)=>simDef(s.V2,20)],['I','전류','A',(g,s,r)=>simDef(kMean(r.rows.map(q=>q.I)),0.04)],['t','운전 시간','min',(g,s,r)=>simDef(lastOf(r.rows,{}).t,10)],['V','셀 전압','V',(g,s,r)=>simDef(kMean(r.rows.map(q=>q.V)),0.03)]],
   run:(v,g,r,s)=>{if(!(v.I>0&&v.t>0&&v.V>0))return null;const mg=t=>v.I*t*60/(6*96485)*kN(s.MW)*1000;
    return {svg:drawChart({series:[kCurve(0,'소모한 메탄올',Array.from({length:30},(_,i)=>({x:v.t*i/29,y:mg(v.t*i/29)})))],xLabel:'시간 (min)',yLabel:'메탄올 (mg)'}),rows:[['전력 (W)',kSig(v.I*v.V)],['소모한 메탄올 (mg)',kSig(mg(v.t))],['전압 효율 (%)',kNum(v.V/1.21*100,1)],['생성한 물 (mg)',kSig(mg(v.t)/kN(s.MW)*2*18.02)]]}},
   note:'흐른 전류만큼 반응한 양입니다. crossover로 새는 메탄올은 포함하지 않습니다.'}

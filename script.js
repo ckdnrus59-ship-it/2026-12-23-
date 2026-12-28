@@ -98,7 +98,7 @@ const WEEKS={linear:2,heat:4,adsorb:6,diffusion:7,vle:9,crystal:12,extract:13,fu
 function newProject(){dialogMode='select';showDialog('<h2>실험 선택</h2>'+Object.entries(MODULES).sort(([a],[b])=>WEEKS[a]-WEEKS[b]).map(([id,m],i)=>'<button class="module" data-action="choose" data-module="'+id+'"><span><strong>'+(i+1)+'. '+m.name+'</strong><small>'+m.category+'</small></span><span>›</span></button>').join('')+'<div class="actions">'+action('취소','close','quiet')+'</div>')}
 function chooseModule(id){newModule=id;const m=MODULES[id];dialogMode='create';E('dialog').innerHTML='<h2>새 실험</h2><p class="muted">'+m.name+'</p><label for="project-name">프로젝트 이름</label><input id="project-name" class="text" placeholder="'+m.example+'" maxlength="100"><p id="dialog-error" class="error-msg"></p><div class="actions">'+action('이전','choose-back','quiet')+action('실험 시작','create','primary')+'</div>';E('project-name').focus()}
 function createProject(){const name=E('project-name').value.trim();if(!name){E('dialog-error').textContent='이름을 입력하세요.';return}const p=MODULES[newModule].create(name);projects.push(p);E('dialog').close();openProject(p.id);save()}
-function groupTabs(){return '<div class="group-tabs">'+project.groups.map((g,i)=>action(g.name,'group','group-tab','data-index="'+i+'" aria-pressed="'+(i===groupIndex)+'"')).join('')+action('+ 비교 데이터','add-group','quiet')+'</div>'}
+function groupTabs(){return '<div class="group-tabs">'+project.groups.map((g,i)=>{const del=project.groups.length>1;return '<span class="tab-wrap'+(del?' has-del':'')+'">'+action(g.name,'group','group-tab','data-index="'+i+'" aria-pressed="'+(i===groupIndex)+'"')+(del?'<button type="button" class="tab-del" data-action="delete-group" data-index="'+i+'" title="'+esc(g.name)+' 삭제" aria-label="'+esc(g.name)+' 삭제">×</button>':'')+'</span>'}).join('')+action('+ 비교 데이터','add-group','quiet')+'</div>'}
 function header(title,actions=''){return '<div class="heading"><h1>'+title+'</h1><div class="actions">'+actions+'</div></div>'}
 function statusMode(k){let r=result(k);return r.ok?'<span class="good">계산 가능</span>':'<span class="'+(r.condition?'warning':'muted')+'">'+esc(r.reason)+'</span>'}
 function field(label,key,v,u,kind='spec',extra=''){return '<div class="field"><label for="'+kind+'-'+key+'">'+label+'</label><input class="number" type="number" step="any" id="'+kind+'-'+key+'" data-'+kind+'="'+key+'" value="'+val(v)+'" '+extra+'><span class="unit">'+u+'</span></div>'}
@@ -106,7 +106,7 @@ function renderData(){
  let g=activeGroup(),p=project.spec;
  E('workspace').innerHTML=header('실험 데이터',action('예시 데이터 불러오기','sample')+action('비우기','clear','quiet'))+groupTabs()+
  '<details class="spec"><summary>실험 조건 · 장치 및 물성</summary><div class="field-grid">'+field('전열 길이','length',p.length,'mm')+field('내관 안지름','di',p.di,'mm')+field('내관 바깥지름','do',p.do,'mm')+field('물 밀도 ρ','density',p.density,'kg/L')+field('물 비열 Cₚ','cp',p.cp,'J/(kg·K)')+'</div><p class="note">장치 규격은 제공한 실험 보고서 기준입니다. 물성값은 일정 밀도·비열 가정이며, 실험 지침에 맞춰 수정하세요.</p><div class="field-grid"><label>온도 표시 <select data-display="temperaturePlaces"><option value="1" '+(dp()===1?'selected':'')+'>소수 첫째 자리</option><option value="0" '+(dp()===0?'selected':'')+'>정수</option></select></label><label>계산 결과 <select data-display="significant"><option value="3" '+(p.significant===3?'selected':'')+'>유효숫자 3자리</option><option value="2" '+(p.significant===2?'selected':'')+'>유효숫자 2자리</option></select></label></div></details>'+
- '<div class="section-heading"><h2>'+esc(g.name)+'</h2>'+(groupIndex>0?action('비교 조 삭제','delete-group','quiet'):'')+'</div><div class="measurement-grid">'+Object.keys(MW).map(k=>measurement(k,g.modes[k])).join('')+'</div><div class="input-foot"><span class="note">엑셀의 연속 셀을 복사해 측정표에 붙여넣을 수 있습니다.</span>'+action('결과 산출','page','primary','data-page="calc"')+'</div>';
+ '<div class="section-heading"><h2>'+esc(g.name)+'</h2>'+'</div><div class="measurement-grid">'+Object.keys(MW).map(k=>measurement(k,g.modes[k])).join('')+'</div><div class="input-foot"><span class="note">엑셀의 연속 셀을 복사해 측정표에 붙여넣을 수 있습니다.</span>'+action('결과 산출','page','primary','data-page="calc"')+'</div>';
  updateData();
 }
 function measurement(k,m){
@@ -255,14 +255,20 @@ function renderTheory(){
  E('workspace').innerHTML=header('실험 이론')+'<div class="theory-list">'+list.map(([title,formula,body])=>'<details class="formula-details"><summary><h2>'+title+'</h2><span class="formula-line">'+formula+'</span></summary><div class="theory-body">'+esc(body)+'</div></details>').join('')+'</div>';
 }
 function renderSim(){
+ E('workspace').innerHTML=header('시뮬레이터',action('실험값으로 복원','sim-reset'))+groupTabs()+'<iframe class="sim-frame" id="sim-frame" src="sim3d.html" title="이중관식 열교환기 3D 모형"></iframe><div class="sim-fields" id="sim-fields">'+simFields()+'</div><p class="note">실험 추정 U와 일정 물성값을 고정하는 ε–NTU 모델. 변수 변경은 원자료에 반영되지 않습니다.</p><div class="sim-output" id="sim-output"></div>';
+ E('sim-frame').addEventListener('load',send3d);
+ updateSim();
+}
+/* Inputs for the chosen flow direction, taken from the saved state or the measured values. */
+function simFields(){
  const r=result(simMode);
  if(!simState&&project.simulations?.[activeGroup().id+'-'+simMode])simState=clone(project.simulations[activeGroup().id+'-'+simMode]);
  if(!simState&&r.ok)simState={hi:String(r.hi),ci:String(r.ci),vh:String(r.vh),vc:String(r.vc),U:String(r.U)};
  const s=simState||{hi:'',ci:'',vh:'',vc:'',U:''};
- E('workspace').innerHTML=header('시뮬레이터',action('실험값으로 복원','sim-reset'))+groupTabs()+'<div class="group-tabs" aria-label="흐름 방식 선택">'+Object.keys(MW).map(k=>action(MW[k],'sim-flow','group-tab','data-mode="'+k+'" aria-pressed="'+(simMode===k)+'"')).join('')+'</div><iframe class="sim-frame" id="sim-frame" src="sim3d.html" title="이중관식 열교환기 3D 모형"></iframe><div class="sim-fields">'+[['hi','온수 입구','°C'],['ci','냉수 입구','°C'],['vh','온수 유량','L/min'],['vc','냉수 유량','L/min'],['U','고정 U','W/(m²·K)']].map(([k,l,u])=>'<label>'+l+' <input class="number" data-sim="'+k+'" type="number" step="any" value="'+val(s[k]===''?'':valid(N(s[k]))?Number(N(s[k]).toPrecision(k==='hi'||k==='ci'?4:3)):s[k])+'"> <span class="unit">'+u+'</span></label>').join('')+'</div><p class="note">실험 추정 U와 일정 물성값을 고정하는 ε–NTU 모델. 변수 변경은 원자료에 반영되지 않습니다.</p><div class="sim-output" id="sim-output"></div>';
- E('sim-frame').addEventListener('load',send3d);
- updateSim();
+ return [['hi','온수 입구','°C'],['ci','냉수 입구','°C'],['vh','온수 유량','L/min'],['vc','냉수 유량','L/min'],['U','고정 U','W/(m²·K)']].map(([k,l,u])=>'<label>'+l+' <input class="number" data-sim="'+k+'" type="number" step="any" value="'+val(s[k]===''?'':valid(N(s[k]))?Number(N(s[k]).toPrecision(k==='hi'||k==='ci'?4:3)):s[k])+'"> <span class="unit">'+u+'</span></label>').join('');
 }
+/* The flow buttons sit inside the 3D box, so changing direction keeps the model loaded. */
+addEventListener('message',e=>{const f=E('sim-frame'),m=e.data?.lapFlow;if(!f||e.source!==f.contentWindow||!Object.hasOwn(MW,m)||m===simMode)return;simMode=m;simState=null;E('sim-fields').innerHTML=simFields();updateSim();save()});
 /* The 3D box is sim3d.html; it stays loaded while the inputs change. */
 let sim3dData={valid:false};
 function send3d(){E('sim-frame')?.contentWindow.postMessage({lapSim:sim3dData},'*')}
@@ -270,7 +276,7 @@ addEventListener('message',e=>{const f=E('sim-frame'),h=e.data?.lapSimHeight;if(
 function updateSim(){
  if(!simState)simState={hi:'',ci:'',vh:'',vc:'',U:''};
  const r=result(simMode),p=specValues(project.spec),pred=predict(Object.fromEntries(Object.entries(simState).map(([k,v])=>[k,N(v)])),simMode,p);
- sim3dData=pred?{valid:true,counter:simMode==='counter',hi:pred.hi,ci:pred.ci,vh:N(simState.vh),vc:N(simState.vc),U:N(simState.U),di:p.di,do:p.do,L:p.L,cp:p.cp,density:p.rho,out:{ho:pred.ho,co:pred.co,q:pred.q,lm:pred.lm}}:{valid:false};
+ sim3dData=pred?{valid:true,counter:simMode==='counter',hi:pred.hi,ci:pred.ci,vh:N(simState.vh),vc:N(simState.vc),U:N(simState.U),di:p.di,do:p.do,L:p.L,cp:p.cp,density:p.rho,out:{ho:pred.ho,co:pred.co,q:pred.q,lm:pred.lm}}:{valid:false,counter:simMode==='counter'};
  send3d();
  if(!pred){E('sim-output').innerHTML='<div class="empty">유효한 시뮬레이션 조건을 입력하면 출구 온도와 예측 그래프가 표시됩니다.</div>';return}
  const c=simMode==='counter'?[r.co,r.ci]:[r.ci,r.co],pc=simMode==='counter'?[pred.co,pred.ci]:[pred.ci,pred.co];
@@ -299,12 +305,12 @@ document.addEventListener('click',e=>{
   case 'page':page=b.dataset.page;if(page==='sim')simState=null;render();window.scrollTo(0,0);break;
   case 'group':groupIndex=Number(b.dataset.index);simState=null;render();break;
   case 'add-group':askGroup();break;case 'create-group':{let name=E('group-name').value.trim();if(!name)return;project.groups.push(blankGroup(name));groupIndex=project.groups.length-1;E('dialog').close();simState=null;save();render();break}
-  case 'delete-group':if(groupIndex>0&&confirm('선택한 비교 데이터를 삭제할까요?')){project.groups.splice(groupIndex,1);groupIndex=0;save();render()}break;
+  case 'delete-group':{const i=Number(b.dataset.index??groupIndex);if(project.groups.length>1&&project.groups[i]&&confirm('‘'+project.groups[i].name+'’ 데이터를 삭제할까요?')){project.groups.splice(i,1);if(i<=groupIndex)groupIndex=Math.max(0,groupIndex-1);simState=null;save();render()}}break;
   case 'sample':loadExample();break;case 'clear':if(confirm('선택 그룹 측정값을 비울까요? 장치 규격은 유지합니다.')){activeGroup().modes={counter:blankMode(),parallel:blankMode()};activeGroup().name=activeGroup().name.replace(' (예시)','');save();render()}break;
   case 'add-row':{let mode=b.dataset.mode,m=activeGroup().modes[mode];if(m.rows.length>=200){notify('회차는 최대 200개까지 지원합니다.');break}m.rows.push(['','','','']);save();render();document.querySelector('[data-mode="'+mode+'"][data-row="'+(m.rows.length-1)+'"][data-col="0"]').focus();break}
   case 'remove-row':{let m=activeGroup().modes[b.dataset.mode];if(m.rows.length>1&&confirm('마지막 회차를 삭제할까요?')){m.rows.pop();save();render()}break}
   case 'copy-formulas':copyFormula();break;case 'formula-txt':exportFile(safeName(project.name)+'_formulas.txt',formulaText());break;case 'raw-csv':rawCSV();break;case 'results-csv':resultsCSV();break;
-  case 'graph-png':graphExport(true);break;case 'graph-svg':graphExport(false);break;case 'sim-flow':simMode=b.dataset.mode;simState=null;renderSim();save();break;case 'sim-reset':simState=null;if(project.simulations)delete project.simulations[activeGroup().id+'-'+simMode];save();renderSim();break;
+  case 'graph-png':graphExport(true);break;case 'graph-svg':graphExport(false);break;case 'sim-reset':simState=null;if(project.simulations)delete project.simulations[activeGroup().id+'-'+simMode];save();renderSim();break;
  }
 });
 E('home-btn').addEventListener('click',home);

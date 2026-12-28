@@ -38,6 +38,8 @@ const measured=()=>data.rows.filter(q=>valid(q.t)&&valid(q.I)&&valid(q.V));
 /* 측정 단계의 현재 행 */
 function current(){const m=measured();return m.length?m[Math.min(m.length-1,Math.floor(t*m.length))]:null}
 const meanI=()=>{const m=measured();return m.length?m.reduce((a,q)=>a+q.I,0)/m.length:.03};
+/* 10 M에서 만드는 두 희석액: 직접 정한 농도는 0.5 M 자리에 들어간다 */
+const dilutions=()=>[10,.5,.1].includes(data.C)?[.5,.1]:[data.C,.1];
 const METH='#e8833a',WATER='#4a90d9',CO2='#8d9399',OXY='#d9534f',PROTON='#f2c230',ELEC='#2f6fed';
 
 function draw(){
@@ -80,7 +82,7 @@ function draw(){
  }
 
  if(step==='prep'){
-  const f=smooth(t),set=[[-2.1,10,'10 M · 100 mL',.72,clamp(f*3,0,1)],[0,.5,'0.5 M · '+data.V2+' mL',.52,clamp(f*3-1,0,1)],[2.1,.1,'0.1 M · '+data.V2+' mL',.52,clamp(f*3-2,0,1)]];
+  const f=smooth(t),[mid,low]=dilutions(),set=[[-2.1,10,'10 M · 100 mL',.72,clamp(f*3,0,1)],[0,mid,mid+' M · '+data.V2+' mL',.52,clamp(f*3-1,0,1)],[2.1,low,low+' M · '+data.V2+' mL',.52,clamp(f*3-2,0,1)]];
   for(const [x,C,name,R,fill] of set){
    const y0=floor+.05,bulb=Array.from({length:9},(_,i)=>{const a=-Math.PI*.38+i/8*Math.PI*.76;return [y0+R*.95+R*Math.sin(a),R*Math.cos(a)]});
    const neck=bulb[bulb.length-1][0],prof=[...bulb,[neck+.22,.12],[neck+1.25,.12]];
@@ -142,7 +144,7 @@ function draw(){
 const reading=(name,value,unit='')=>'<div><span>'+name+'</span><b>'+value+'</b><small>'+unit+'</small></div>';
 function meter(){
  let title,rows,foot;const m=measured(),P=m.map(q=>q.I*q.V);
- if(step==='prep'){title='용액 제조';rows=reading('메탄올 원액',data.V10.toFixed(2),'mL')+reading('10 M 부피','100','mL')+reading('0.5 M용 10 M',(.5*data.V2/10).toFixed(1),'mL')+reading('0.1 M용 10 M',(.1*data.V2/10).toFixed(1),'mL');foot='M V = M′ V′ · 지금 선택 '+data.C+' M'}
+ if(step==='prep'){title='용액 제조';rows=reading('메탄올 원액',data.V10.toFixed(2),'mL')+reading('10 M 부피','100','mL')+dilutions().map(C=>reading(C+' M용 10 M',(C*data.V2/10).toFixed(C*data.V2/10<1?2:1),'mL')).join('');foot='M V = M′ V′ · 지금 선택 '+data.C+' M'}
  else if(step==='fill'){title='주입 · 안정화';rows=reading('농도',data.C,'M')+reading('주입량',(7*smooth(t)).toFixed(1),'mL')+reading('저항','OPEN')+reading('안정화','5','분');foot='이후 1 Ω으로 바꾸고 5분 대기'}
  else if(step==='cell'){title='셀 반응';rows=reading('농도',data.C,'M')+reading('평균 전류',m.length?meanI().toFixed(3):'—','A')+reading('CH₃OH 1개당 전자','6','e⁻')+reading('이론 기전력','1.21','V');foot='주황 CH₃OH · 파랑 H₂O · 회색 CO₂<br>노랑 H⁺ · 빨강 O₂'}
  else{const q=current(),shown=m.length?Math.min(m.length,Math.floor(t*m.length)+1):0;title='1 Ω 측정값';rows=reading('시간',q?q.t:'—','분')+reading('전류',q?q.I.toFixed(3):'—','A')+reading('전압',q?q.V.toFixed(2):'—','V')+reading('전력',q?(q.I*q.V).toFixed(5):'—','W')+reading('지금까지 최대',shown?Math.max(...P.slice(0,shown)).toFixed(5):'—','W');foot=m.length?data.C+' M · 입력한 실험값':'실험 데이터에 전류·전압을 입력하세요'}

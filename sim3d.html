@@ -251,6 +251,7 @@ window.addEventListener('message',e=>{
   const d=e.data && e.data.lapSim;
   if(e.source!==window.parent || !d) return;
   VALID=!!d.valid;
+  if(typeof d.counter==='boolean') S.cf=d.counter?1:0;
   lapMeter(VALID?d.out:null);
   if(!VALID) return;
   CP=d.cp; DO=(d.di+d.do)/2;        // 평균 지름: 전열면적 Am 기준 (앱 계산과 동일)
@@ -462,6 +463,7 @@ function putLabel(el,title,T,x,y,z,w,h){
   const v=new THREE.Vector3(x,y,z).project(camera);
   el.style.setProperty('--c',col(T)); el.children[0].textContent=title; el.children[1].textContent=VALID?T.toFixed(1)+' °C':'—';
   el.style.transform=`translate(${((v.x*.5+.5)*w).toFixed(1)}px,${((-v.y*.5+.5)*h).toFixed(1)}px) translate(-50%,-110%)`;
+  if(document.documentElement.classList.contains('embedded')){const half=el.offsetWidth/2,px=Math.max(half+6,Math.min(w-half-6,(v.x*.5+.5)*w)),below=y<1,by=below?(-new THREE.Vector3(x,-sO-.25,z).project(camera).y*.5+.5)*h:0,py=below?Math.min(h-44-el.offsetHeight,by):Math.max(54+el.offsetHeight,(-v.y*.5+.5)*h);el.style.transform=`translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,${below?'15%':'-110%'})`;}
   el.style.display=v.z>1?'none':'block';
 }
 
@@ -612,6 +614,39 @@ if(window.parent!==window){
   document.documentElement.classList.add('embedded');
   const box=document.getElementById('app');
   new ResizeObserver(()=>parent.postMessage({lapSimHeight:box.offsetHeight},'*')).observe(box);
+}
+</script>
+<!-- LAP MATE: same layout as the other weeks (buttons on the view, note bar, dark meter). -->
+<style>
+.embedded body,.embedded .lap-stage{font-family:"Noto Sans KR","Malgun Gothic",Arial,sans-serif;font-variant-numeric:tabular-nums}
+.embedded .lap-stage{grid-template-columns:minmax(0,1fr) 200px}
+.embedded #stage{height:480px;background:linear-gradient(180deg,#fafbfc,#eef0f2)}
+.embedded .lap-top{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.embedded .lap-steps{display:flex;gap:6px;flex-wrap:wrap}
+.embedded .lap-top button,.embedded .lap-bar button{pointer-events:auto;cursor:pointer;border:1px solid #DFE2E5;background:#fff;color:#202124;border-radius:6px;padding:4px 11px;font:500 13px/20px "Noto Sans KR","Malgun Gothic",Arial,sans-serif;white-space:nowrap}
+.embedded .lap-top button[aria-pressed=true],.embedded .lap-top button.on{color:#fff;background:#202124;border-color:#202124}
+.embedded .lap-bottom{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 16px;background:#eef0f2;font-size:12px;color:#42464D;pointer-events:none}
+.embedded .lap-bottom .legend3d,.embedded .lap-bottom .hint{position:static;transform:none;font-size:12px;color:#42464D}
+.embedded .pill3{background:none;border:0;box-shadow:none;padding:0;font-size:12px;font-weight:500;color:#202124;text-shadow:0 0 3px #fff,0 0 3px #fff}
+.embedded .pill3 small{font-size:12px}.embedded .pill3 b{display:inline;margin-left:5px;font-size:12px;font-weight:500}
+.embedded .lap-meter{padding:18px 16px}.embedded .lap-meter h2{margin:0 0 6px}.embedded .lap-meter div{padding:9px 0}.embedded .lap-meter b{font-size:21px}.embedded .lap-meter p{margin-top:12px}
+@media(max-width:750px){.embedded .lap-stage{grid-template-columns:1fr}.embedded #stage{height:390px}.embedded .lap-meter b{font-size:18px}.embedded .lap-bottom .hint{display:none}}
+</style>
+<script>
+if(window.parent!==window){
+  const make=(tag,cls,html='')=>{const e=document.createElement(tag);e.className=cls;e.innerHTML=html;return e};
+  const top=make('div','lap-top','<div class="lap-steps"><button data-flow="counter">향류</button><button data-flow="parallel">병류</button></div>');
+  const home=document.getElementById('tHome');home.textContent='⌂';home.title='기본 시점';home.setAttribute('aria-label','기본 시점');
+  const steps=top.firstChild;steps.appendChild(document.getElementById('tCut'));top.appendChild(home);
+  document.querySelector('.tools').remove();
+  const bottom=make('div','lap-bottom');bottom.appendChild(document.querySelector('.legend3d'));
+  const hint=document.querySelector('.hint');hint.textContent='드래그 회전 · 휠 확대';bottom.appendChild(hint);
+  stage.append(top,bottom);
+  steps.addEventListener('click',e=>{const b=e.target.closest('[data-flow]');if(b)parent.postMessage({lapFlow:b.dataset.flow},'*')});
+  (function tick(){
+    steps.querySelectorAll('[data-flow]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.flow==='counter')===(S.cf===1))));
+    requestAnimationFrame(tick);
+  })();
 }
 </script>
 </body>

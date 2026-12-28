@@ -66,9 +66,9 @@ function linData(){
  const g=activeGroup(),p=project.spec;
  E('workspace').innerHTML=header('실험 데이터',action('예시 데이터 불러오기','sample')+action('비우기','clear','quiet'))+groupTabs()+
  '<details class="spec"><summary>실험 조건 · 장치 규격</summary><div class="field-grid">'+LIN_SPEC.map(([k,l,u])=>field(linSub(l),k,p[k],u,'lspec')).join('')+'</div><p class="note">장치 규격은 2주차 실험 매뉴얼 기준입니다.</p><div class="field-grid"><label>온도 표시 <select data-display="temperaturePlaces">'+option('소수 첫째 자리',1,dp())+option('정수',0,dp())+'</select></label><label>계산 결과 <select data-display="significant">'+option('유효숫자 3자리',3,p.significant)+option('유효숫자 2자리',2,p.significant)+'</select></label></div></details>'+
- '<div class="flow-set">'+(linNamedByMetal(g)?'':'<label>시편 재질 <select id="lin-material">'+Object.entries(LIN_MATERIALS).map(([k,[n]])=>option(n,k,g.material)).join('')+'</select></label>')+LIN_FIELDS.map(([k,l,type,u])=>'<label class="field">'+l+' <input class="number" type="'+type+'"'+(type==='number'?' step="any"':'')+' data-lfield="'+k+'" value="'+val(g[k])+'"> <span class="unit">'+u+'</span></label>').join('')+(groupIndex>0?action('비교 조 삭제','delete-group','quiet'):'')+'</div>'+
- '<div class="data-wrap"><table class="data-table linear-table"><thead><tr><th>회차</th>'+Array.from({length:10},(_,j)=>'<th>T<sub>'+(j+1)+'</sub> (°C)</th>').join('')+'</tr></thead><tbody>'+g.rows.map((r,i)=>'<tr><td>'+(i+1)+'</td>'+r.map((v,j)=>'<td><input class="cell" type="number" step="any" data-lrow="'+i+'" data-lcol="'+j+'" value="'+val(v)+'" aria-label="'+(i+1)+'회 T'+(j+1)+'"></td>').join('')+'</tr>').join('')+'<tr class="mean"><td>평균</td>'+Array.from({length:10},(_,j)=>'<td id="lin-mean-'+j+'">—</td>').join('')+'</tr></tbody></table></div>'+
- '<div class="input-foot"><button class="quiet" data-action="add-row">+ 회차 추가</button><button class="quiet" data-action="remove-row" '+(g.rows.length<=1?'disabled':'')+'>마지막 회차 삭제</button></div>'+
+ '<div class="flow-set">'+(linNamedByMetal(g)?'':'<label>시편 재질 <select id="lin-material">'+Object.entries(LIN_MATERIALS).map(([k,[n]])=>option(n,k,g.material)).join('')+'</select></label>')+LIN_FIELDS.map(([k,l,type,u])=>'<label class="field">'+l+' <input class="number" type="'+type+'"'+(type==='number'?' step="any"':'')+' data-lfield="'+k+'" value="'+val(g[k])+'"> <span class="unit">'+u+'</span></label>').join('')+'</div>'+
+ '<div class="data-wrap"><table class="data-table linear-table"><thead><tr><th>회차</th>'+Array.from({length:10},(_,j)=>'<th>T<sub>'+(j+1)+'</sub> (°C)</th>').join('')+'<th class="row-del"></th></tr></thead><tbody>'+g.rows.map((r,i)=>'<tr><td>'+(i+1)+'</td>'+r.map((v,j)=>'<td><input class="cell" type="number" step="any" data-lrow="'+i+'" data-lcol="'+j+'" value="'+val(v)+'" aria-label="'+(i+1)+'회 T'+(j+1)+'"></td>').join('')+rowDelete(i,g.rows.length)+'</tr>').join('')+'<tr class="mean"><td>평균</td>'+Array.from({length:10},(_,j)=>'<td id="lin-mean-'+j+'">—</td>').join('')+'<td></td></tr></tbody></table></div>'+
+ '<div class="input-foot"><button class="quiet" data-action="add-row">+ 회차 추가</button></div>'+
  '<div class="section-heading lin-gap"><h2>온도차 (°C)</h2><span class="note" id="lin-status"></span></div><div class="data-wrap" id="lin-diffs"></div>'+
  '<div class="input-foot"><span class="note">엑셀의 연속 셀을 복사해 측정표에 붙여넣을 수 있습니다.</span>'+action('결과 산출','page','primary','data-page="calc"')+'</div>';
  linUpdate();
@@ -283,7 +283,7 @@ const LINEAR={
   sample:linSample,
   clear:()=>{if(!confirm('선택 그룹 측정값을 비울까요? 장치 규격은 유지합니다.'))return;const g=activeGroup();Object.assign(g,{start:'',end:'',t11:'',t12:'',rows:linRows(),name:g.name.replace(' (예시)','')});save();render()},
   'add-row':()=>{const g=activeGroup();if(g.rows.length>=200){notify('회차는 최대 200개까지 지원합니다.');return}g.rows.push(Array(10).fill(''));save();render();document.querySelector('[data-lrow="'+(g.rows.length-1)+'"][data-lcol="0"]').focus()},
-  'remove-row':()=>{const g=activeGroup();if(g.rows.length>1&&confirm('마지막 회차를 삭제할까요?')){g.rows.pop();save();render()}},
+  'del-row':b=>{const g=activeGroup(),i=Number(b.dataset.row);if(g.rows.length>1&&confirm((i+1)+'회차를 삭제할까요?')){g.rows.splice(i,1);save();render()}},
   'sim-reset':()=>{linSim={};linSimPage()},
   'raw-csv':linRawCSV,'results-csv':linResultsCSV
  }
