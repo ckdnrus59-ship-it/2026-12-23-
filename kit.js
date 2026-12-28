@@ -68,7 +68,7 @@ function kitData(){
  '<details class="spec"><summary>실험 조건 · 상수</summary><div class="field-grid">'+def.spec.map(([k,l,u])=>field(l,k,p[k],u,'kspec')).join('')+'</div><div class="field-grid"><label>결과 표시 <select data-display="significant">'+option('유효숫자 3자리',3,p.significant)+option('유효숫자 2자리',2,p.significant)+'</select></label></div></details>'+
  groupTabs()+'<div class="section-heading"><h2>'+esc(g.name)+'</h2>'+(groupIndex>0?action('이 조건 삭제','delete-group','quiet'):'')+'</div>'+
  (def.fields.length?'<div class="flow-set">'+def.fields.map(([k,l,u])=>field(l,k,g.f[k],u,'kfield')).join('')+'</div>':'')+
- def.tables.map(tb=>kitTable(tb,g)).join('')+
+ def.tables.filter(tb=>tb.page!=='team').map(tb=>kitTable(tb,g)).join('')+
  '<div class="input-foot"><span class="note" id="kit-status"></span>'+action('결과 산출','page','primary','data-page="calc"')+'</div>';
  kitUpdate();
 }
@@ -147,7 +147,7 @@ function kitModule(def){
  KIT_MODULES[def.id]={
   name:def.name,category:def.category,example:def.example,create:name=>kitCreate(def,name),safe:kitSafe,update:kitUpdate,
   formulaText:()=>project.name+' / '+activeGroup().name+'\n\n'+kitFormulas(activeGroup()).map(s=>s.replace(/_\{([^}]+)\}/g,'_$1')).join('\n'),
-  pages:{data:kitData,calc:kitCalcPage,graph:kitGraphPage,verify:kitVerifyPage,export:kitExportPage,theory:kitTheoryPage,sim:kitSimPage},
+  pages:{data:kitData,calc:kitCalcPage,graph:kitGraphPage,verify:kitVerifyPage,export:kitExportPage,theory:kitTheoryPage,sim:kitSimPage,...(def.teamChart?{team:()=>teamKitPage()}:{})},
   actions:{
    'create-group':()=>{const name=E('group-name').value.trim();if(!name)return;project.groups.push(kitGroup(def,name));groupIndex=project.groups.length-1;E('dialog').close();save();render()},
    sample:kitSample,

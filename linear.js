@@ -18,6 +18,8 @@ const LIN_SAMPLES={
  sus:['15:00','16:40','201','21',[160,157,156,153,105,100,42,40,38,36]],
  cu:['15:00','16:40','201','21',[152,146,144,139,106,100,59,54,51,47]]
 };
+/* Which lab group measured each metal in the report. */
+const LIN_SAMPLE_TEAMS={brass:'1조',al:'2조',cu:'3조',sus:'5조'};
 const linRows=()=>Array.from({length:3},()=>Array(10).fill(''));
 const linGroup=(material='brass',name=LIN_MATERIALS[material][0])=>({id:uid(),name,material,start:'',end:'',t11:'',t12:'',rows:linRows()});
 /* A tab named after its metal already says the material; only custom-named groups need the selector. */
@@ -35,6 +37,7 @@ function linSafe(raw){
  p.groups=raw.groups.map((g,i)=>{
   const o=linGroup(Object.hasOwn(LIN_MATERIALS,g?.material)?g.material:'brass',typeof g?.name==='string'?g.name.slice(0,60):'비교 '+i);o.id=id(g?.id);
   for(const [k] of LIN_FIELDS)o[k]=text(g?.[k]);
+  o.team=text(g?.team).slice(0,20);
   if(Array.isArray(g?.rows)&&g.rows.length&&g.rows.length<=200)o.rows=g.rows.map(r=>Array.from({length:10},(_,j)=>text(r?.[j])));
   return o;
  });
@@ -269,7 +272,7 @@ function linResultsCSV(){
 }
 function linSample(){
  if(!confirm('황동·알루미늄·스테인리스·구리 4개 예시 데이터로 모든 그룹을 교체할까요?'))return;
- project.groups=Object.entries(LIN_SAMPLES).map(([m,[start,end,t11,t12,T]])=>({...linGroup(m,LIN_MATERIALS[m][0]+' (예시)'),start,end,t11,t12,rows:[T.map(String)]}));
+ project.groups=Object.entries(LIN_SAMPLES).map(([m,[start,end,t11,t12,T]])=>({...linGroup(m,LIN_MATERIALS[m][0]+' (예시)'),team:LIN_SAMPLE_TEAMS[m],start,end,t11,t12,rows:[T.map(String)]}));
  groupIndex=0;save();render();
 }
 const LINEAR={

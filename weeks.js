@@ -26,12 +26,12 @@ function dfCalc(g,s){
 }
 const DF_DLIT=1.48e-5;
 kitModule({
- id:'diffusion',name:'기-액 확산계수 측정',category:'물질전달',example:'예: 7주차 확산계수',
+ id:'diffusion',teamChart:'dT',name:'기-액 확산계수 측정',category:'물질전달',example:'예: 7주차 확산계수',
  spec:[['M','아세톤 분자량','g/mol','58.08'],['rho','아세톤 밀도','kg/m³','768.9'],['P','대기압','mmHg','760'],['A','Antoine A','','7.02447'],['B','Antoine B','','1161'],['C','Antoine C','','224'],['V','바깥 용기 액 부피','mL','700'],['x','모세관 길이','cm','0.1'],['r','모세관 반지름','cm','0.1'],['N','모세관 수','개','10']],
  fields:[['T','항온조 온도','℃','']],
  tables:[
   {key:'gas',title:'기체 확산: 액면 위치',cols:[['시간','min'],['액면 위치 z','mm']],rows:[0,10,20,30,40,50].map(t=>[t,''])},
-  {key:'others',title:'다른 조의 확산계수 (비교용)',cols:[['온도','℃'],['D','cm²/s']],rows:[['','']]},
+  {key:'others',page:'team',title:'다른 조의 확산계수 (비교용)',cols:[['온도','℃'],['D','cm²/s']],rows:[['','']]},
   {key:'cal',title:'액체 확산: 검량선 (NaCl 표준용액의 전도도)',cols:[['NaCl 농도','M'],['전도도','µS']],rows:DF_CONC.map(c=>[c,'']),add:false},
   {key:'liq',title:'액체 확산: 시간별 전도도',cols:g=>[['시간','s'],...g.t.cal.map(r=>[(r[0]||'?')+' M','µS'])],rows:DF_TIMES.map(t=>[t,'','','','',''])}
  ],
