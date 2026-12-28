@@ -254,7 +254,7 @@ kitModule({
  sample:{groups:[
   {name:'10 M',f:{C:10},t:{meas:fcRows([.04,.04,.04,.04,.041,.041,.041,.041,.042,.043],[.03,.03,.03,.03,.03,.03,.04,.04,.03,.04])}},
   {name:'0.5 M',f:{C:0.5},t:{meas:fcRows([.036,.036,.036,.036,.037,.036,.036,.037,.037,.036],[.03,.03,.03,.03,.03,.03,.03,.03,.03,.03])}},
-  {name:'0.1 M',f:{C:0.1},t:{meas:fcRows([.036,.036,.037,.037,.036,.023,.022,.022,.021,.021],[.03,.03,.03,.03,.03,.03,.02,.02,.02,.02])}}
+  {name:'0.1 M',f:{C:0.1},t:{meas:fcRows([.029,.027,.026,.025,.024,.023,.022,.022,.021,.021],[.02,.02,.02,.02,.02,.03,.02,.02,.02,.02])}}
  ]},
  calc:fcCalc,
  status:(g,r)=>r.n?r.n+'개 시점의 전력 계산 가능 · 최대 '+kSig(r.pmax)+' W':'전류와 전압을 입력하세요.',
@@ -286,6 +286,8 @@ kitModule({
  },
  theory:[['DMFC 연료극','CH₃OH + H₂O → CO₂ + 6H⁺ + 6e⁻','메탄올이 산화되며 수소 이온은 막을, 전자는 외부 회로를 지납니다.'],['DMFC 공기극','3/2 O₂ + 6H⁺ + 6e⁻ → 3H₂O','전체 반응은 CH₃OH + 3/2 O₂ → CO₂ + 2H₂O 입니다.'],['PEMFC','2H₂ + O₂ → 2H₂O','연료극 2H₂ → 4H⁺ + 4e⁻, 공기극 O₂ + 4H⁺ + 4e⁻ → 2H₂O 입니다.'],['전력','P = I V','전류와 전압의 곱입니다.'],['Crossover','메탄올의 막 투과','연료가 막을 지나 공기극에서 반응하면 연료가 낭비되고 전압이 낮아집니다.']],
  sources:[['U.S. DOE, Parts of a Fuel Cell','https://www.energy.gov/cmei/fuels/parts-fuel-cell']],
+ /* 3D model: preparation, filling, inside the cell and the 1 Ω measurement of the selected concentration. */
+ model3d:{src:'sim3d-fuelcell.html',message:(v,s,g,r)=>({lapFuel:{C:r.C,V2:kN(s.V2),V10:10*kN(s.V1)/1000*kN(s.MW)/(kN(s.rho)*kN(s.purity)/100),rows:r.rows.map(({t,I,V})=>({t,I,V}))}})},
  sim:{title:'연료 소모 예측 (Faraday 법칙)',fields:[['I','전류','A',0.04],['t','운전 시간','min',10],['V','셀 전압','V',0.03]],
   run:(v,g,r,s)=>{if(!(v.I>0&&v.t>0&&v.V>0))return null;const mg=t=>v.I*t*60/(6*96485)*kN(s.MW)*1000;
    return {svg:drawChart({series:[kCurve(0,'소모한 메탄올',Array.from({length:30},(_,i)=>({x:v.t*i/29,y:mg(v.t*i/29)})))],xLabel:'시간 (min)',yLabel:'메탄올 (mg)'}),rows:[['전력 (W)',kSig(v.I*v.V)],['소모한 메탄올 (mg)',kSig(mg(v.t))],['전압 효율 (%)',kNum(v.V/1.21*100,1)],['생성한 물 (mg)',kSig(mg(v.t)/kN(s.MW)*2*18.02)]]}},
