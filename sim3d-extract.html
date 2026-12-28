@@ -26,7 +26,7 @@ const $=id=>document.getElementById(id);
 /* [키, 버튼, 설명, 재생 시간(초)] — 매뉴얼 실험 방법 순서 */
 const STEPS=[['brew','① 가열','티백을 80~90 ℃ 물에 5분 · CaCO₃ 0.4 g',6],['filter','② 감압 여과','뜨거울 때 걸러 분액깔때기로 옮기기',5],['extract','③ 추출','주황 점 = 카페인 · 아래층이 CH₂Cl₂',0],['dry','④ 건조','Na₂SO₄ 1~2 g 넣고 5분 교반 후 여과',5],['distill','⑤ 증류','CH₂Cl₂(끓는점 39.6 ℃)만 증발',8]];
 const HOME={yaw:-.28,pitch:.27,zoom:1};
-let step='extract',t=0,clock=0,playing=false,last=0,yaw=HOME.yaw,pitch=HOME.pitch,zoom=HOME.zoom,drag=null;
+let step='brew',t=0,clock=0,playing=false,last=0,yaw=HOME.yaw,pitch=HOME.pitch,zoom=HOME.zoom,drag=null;
 /* 페이지에서 받는 값: 분배계수 K, 1회 용매 Vo(mL), 횟수 n, 수용액 Vw(mL), 티백 수와 함량(mg), 실험 추출량 m(g) */
 let data={K:9,Vo:6,n:5,Vw:80,bags:4,mg:25.9,m:null};
 const exFrac=k=>1-(data.Vw/(data.Vw+data.K*data.Vo))**k;

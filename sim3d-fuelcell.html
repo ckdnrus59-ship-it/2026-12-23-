@@ -26,7 +26,7 @@ const $=id=>document.getElementById(id);
 /* [키, 버튼, 설명, 재생 시간(초)] — 매뉴얼 실험 방법 순서 */
 const STEPS=[['prep','① 용액 제조','10 M을 만들고 0.5 M · 0.1 M로 묽히기',6],['fill','② 셀에 주입','셀에 메탄올 수용액 7 mL · OPEN 5분',6],['cell','③ 셀 내부','H⁺는 막으로, 전자는 도선으로 · 입자 수는 모식',10],['measure','④ 측정','1 Ω 5분 대기 후 1분 간격 10회',12]];
 const HOME={yaw:-.3,pitch:.24,zoom:1};
-let step='cell',t=0,clock=0,playing=false,last=0,yaw=HOME.yaw,pitch=HOME.pitch,zoom=HOME.zoom,drag=null;
+let step='prep',t=0,clock=0,playing=false,last=0,yaw=HOME.yaw,pitch=HOME.pitch,zoom=HOME.zoom,drag=null;
 /* 페이지에서 받는 값: 농도 C(M), 희석 용액 부피 V2(mL), 10 M 용액에 쓰는 원액 V10(mL), 측정값 rows */
 let data={C:10,V2:20,V10:40.66,rows:[]};
 const valid=Number.isFinite;

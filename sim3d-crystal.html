@@ -26,7 +26,7 @@ const $=id=>document.getElementById(id);
 /* [키, 버튼, 설명, 재생 시간(초)] — 매뉴얼 실험 방법 순서 */
 const STEPS=[['pick','① 용매 선택','세 용매에 녹여 보고 식혀서 비교 · 모식',12],['heat','② 가열 용해','80~85 ℃ 물중탕에서 녹이기',7],['cool','③ 냉각 결정화','시계접시를 덮고 식히며 결정 만들기',9],['filter','④ 감압 여과','결정을 거르고 약 5 mL 물로 세척',6],['dry','⑤ 건조·칭량','오븐에서 약 1시간 말린 뒤 무게 재기',7]];
 const HOME={yaw:-.26,pitch:.28,zoom:1},HOT=82;
-let step='cool',t=0,clock=0,playing=false,last=0,yaw=HOME.yaw,pitch=HOME.pitch,zoom=HOME.zoom,drag=null;
+let step='pick',t=0,clock=0,playing=false,last=0,yaw=HOME.yaw,pitch=HOME.pitch,zoom=HOME.zoom,drag=null;
 /* 페이지에서 받는 값: 시료 m(g), 물 V(mL), 식히는 온도 T(℃), 순수 성분 비율 frac(wt%), 용해도 표 sol[[℃,g/L]], 실험 rec·theory(g)·yld(%), 관찰 obs */
 let data={m:2,V:40,T:24,frac:80,sol:[[20,4],[25,5.6],[100,50]],rec:null,theory:null,yld:null,obs:[]};
 const valid=Number.isFinite;
