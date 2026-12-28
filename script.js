@@ -11,7 +11,7 @@ const blankMode=()=>({hot:'',cold:'',rows:blankRows()});
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const blankGroup=(name='우리 조')=>({id:uid(),name,modes:{counter:blankMode(),parallel:blankMode()}});
 const DEFAULTS={di:'14.28',do:'15.88',length:'1500',density:'1.00',cp:'4184',temperaturePlaces:1,significant:3};
-const MODULES={heat:{name:'이중관식 열교환기',category:'열전달',create:name=>({version:1,id:uid(),module:'heat',name,updated:new Date().toISOString(),spec:clone(DEFAULTS),groups:[blankGroup()]}),example:'예: 4주차 열교환기'},linear:LINEAR,adsorb:ADSORB};
+const MODULES={heat:{name:'이중관식 열교환기',category:'열전달',create:name=>({version:1,id:uid(),module:'heat',name,updated:new Date().toISOString(),spec:clone(DEFAULTS),groups:[blankGroup()]}),example:'예: 4주차 열교환기'},linear:LINEAR,adsorb:ADSORB,...KIT_MODULES};
 function specValues(spec){
  const di=N(spec.di)/1000,do_=N(spec.do)/1000,L=N(spec.length)/1000,rho=N(spec.density),cp=N(spec.cp);
  if(![di,do_,L,rho,cp].every(v=>valid(v)&&v>0)||do_<=di)return null;
@@ -41,6 +41,7 @@ function predict({hi,ci,vh,vc,U},key,p){
 function safeProject(raw){
  if(raw?.module==='linear')return linSafe(raw);
  if(raw?.module==='adsorb')return adSafe(raw);
+ if(KIT_DEFS[raw?.module])return kitSafe(raw);
  if(!raw||raw.module!=='heat'||raw.version!==1||typeof raw.name!=='string'||!raw.name.trim()||!Array.isArray(raw.groups)||!raw.groups.length||raw.groups.length>80)return null;
  const rawVal=x=>typeof x==='string'&&x.length<100?x:typeof x==='number'&&valid(x)?String(x):'';
  const p=MODULES.heat.create(raw.name.trim().slice(0,100));p.id=typeof raw.id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(raw.id)?raw.id:uid();p.updated=typeof raw.updated==='string'?raw.updated:p.updated;
