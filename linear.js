@@ -20,6 +20,9 @@ const LIN_SAMPLES={
 };
 const linRows=()=>Array.from({length:3},()=>Array(10).fill(''));
 const linGroup=(material='brass',name=LIN_MATERIALS[material][0])=>({id:uid(),name,material,start:'',end:'',t11:'',t12:'',rows:linRows()});
+/* A tab named after its metal already says the material; only custom-named groups need the selector. */
+const linNamedByMetal=g=>g.name.replace(' (예시)','')===LIN_MATERIALS[g.material][0];
+const linMaterialOf=name=>Object.keys(LIN_MATERIALS).find(k=>LIN_MATERIALS[k][0]===name);
 const linTemp=v=>valid(v)&&v>=-50&&v<=500;
 
 function linSafe(raw){
@@ -63,8 +66,7 @@ function linData(){
  const g=activeGroup(),p=project.spec;
  E('workspace').innerHTML=header('실험 데이터',action('예시 데이터 불러오기','sample')+action('비우기','clear','quiet'))+groupTabs()+
  '<details class="spec"><summary>실험 조건 · 장치 규격</summary><div class="field-grid">'+LIN_SPEC.map(([k,l,u])=>field(linSub(l),k,p[k],u,'lspec')).join('')+'</div><p class="note">장치 규격은 2주차 실험 매뉴얼 기준입니다.</p><div class="field-grid"><label>온도 표시 <select data-display="temperaturePlaces">'+option('소수 첫째 자리',1,dp())+option('정수',0,dp())+'</select></label><label>계산 결과 <select data-display="significant">'+option('유효숫자 3자리',3,p.significant)+option('유효숫자 2자리',2,p.significant)+'</select></label></div></details>'+
- '<div class="section-heading"><h2>'+esc(g.name)+'</h2>'+(groupIndex>0?action('비교 조 삭제','delete-group','quiet'):'')+'</div>'+
- '<div class="flow-set"><label>시편 재질 <select id="lin-material">'+Object.entries(LIN_MATERIALS).map(([k,[n]])=>option(n,k,g.material)).join('')+'</select></label>'+LIN_FIELDS.map(([k,l,type,u])=>'<label class="field">'+l+' <input class="number" type="'+type+'"'+(type==='number'?' step="any"':'')+' data-lfield="'+k+'" value="'+val(g[k])+'"> <span class="unit">'+u+'</span></label>').join('')+'</div>'+
+ '<div class="flow-set">'+(linNamedByMetal(g)?'':'<label>시편 재질 <select id="lin-material">'+Object.entries(LIN_MATERIALS).map(([k,[n]])=>option(n,k,g.material)).join('')+'</select></label>')+LIN_FIELDS.map(([k,l,type,u])=>'<label class="field">'+l+' <input class="number" type="'+type+'"'+(type==='number'?' step="any"':'')+' data-lfield="'+k+'" value="'+val(g[k])+'"> <span class="unit">'+u+'</span></label>').join('')+(groupIndex>0?action('비교 조 삭제','delete-group','quiet'):'')+'</div>'+
  '<div class="data-wrap"><table class="data-table linear-table"><thead><tr><th>회차</th>'+Array.from({length:10},(_,j)=>'<th>T<sub>'+(j+1)+'</sub> (°C)</th>').join('')+'</tr></thead><tbody>'+g.rows.map((r,i)=>'<tr><td>'+(i+1)+'</td>'+r.map((v,j)=>'<td><input class="cell" type="number" step="any" data-lrow="'+i+'" data-lcol="'+j+'" value="'+val(v)+'" aria-label="'+(i+1)+'회 T'+(j+1)+'"></td>').join('')+'</tr>').join('')+'<tr class="mean"><td>평균</td>'+Array.from({length:10},(_,j)=>'<td id="lin-mean-'+j+'">—</td>').join('')+'</tr></tbody></table></div>'+
  '<div class="input-foot"><button class="quiet" data-action="add-row">+ 회차 추가</button><button class="quiet" data-action="remove-row" '+(g.rows.length<=1?'disabled':'')+'>마지막 회차 삭제</button></div>'+
  '<div class="section-heading lin-gap"><h2>온도차 (°C)</h2><span class="note" id="lin-status"></span></div><div class="data-wrap" id="lin-diffs"></div>'+
@@ -272,12 +274,12 @@ function linSample(){
 }
 const LINEAR={
  name:'선형 열전도율 측정',category:'열전달',example:'예: 2주차 선형 열전도율',
- create:name=>({version:1,id:uid(),module:'linear',name,updated:new Date().toISOString(),spec:clone(LIN_DEFAULTS),groups:[linGroup()]}),
+ create:name=>({version:1,id:uid(),module:'linear',name,updated:new Date().toISOString(),spec:clone(LIN_DEFAULTS),groups:Object.keys(LIN_MATERIALS).map(m=>linGroup(m))}),
  safe:linSafe,update:linUpdate,
  formulaText:()=>project.name+' / '+activeGroup().name+'\n대입값과 결과는 표시용 반올림(≈)을 적용하며 내부 계산은 원정밀도를 유지합니다.\n\n'+linFormulas(activeGroup()).join('\n'),
  pages:{data:linData,calc:linCalcPage,graph:linGraphPage,verify:linVerifyPage,export:linExportPage,theory:linTheoryPage,sim:linSimPage},
  actions:{
-  'create-group':()=>{const name=E('group-name').value.trim();if(!name)return;project.groups.push(linGroup('brass',name));groupIndex=project.groups.length-1;E('dialog').close();save();render()},
+  'create-group':()=>{const name=E('group-name').value.trim();if(!name)return;project.groups.push(linGroup(linMaterialOf(name)||'brass',name));groupIndex=project.groups.length-1;E('dialog').close();save();render()},
   sample:linSample,
   clear:()=>{if(!confirm('선택 그룹 측정값을 비울까요? 장치 규격은 유지합니다.'))return;const g=activeGroup();Object.assign(g,{start:'',end:'',t11:'',t12:'',rows:linRows(),name:g.name.replace(' (예시)','')});save();render()},
   'add-row':()=>{const g=activeGroup();if(g.rows.length>=200){notify('회차는 최대 200개까지 지원합니다.');return}g.rows.push(Array(10).fill(''));save();render();document.querySelector('[data-lrow="'+(g.rows.length-1)+'"][data-lcol="0"]').focus()},
@@ -300,8 +302,7 @@ document.addEventListener('change',e=>{
  const t=e.target;if(!linOpen())return;
  if(t.id==='lin-metric'){linMetric=t.value;linGraph()}
  if(t.id==='lin-material'){
-  const g=activeGroup(),auto=g.name===LIN_MATERIALS[g.material][0];
-  g.material=t.value;if(auto)g.name=LIN_MATERIALS[t.value][0];save();render();
+  activeGroup().material=t.value;save();render();
  }
 });
 document.addEventListener('keydown',e=>{
