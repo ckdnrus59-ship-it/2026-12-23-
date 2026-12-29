@@ -1,9 +1,10 @@
 'use strict';
 /* 6주차 활성탄에 의한 아세트산 흡착 module. Loaded before script.js; its helpers are only used at run time. */
-const AD_DEFAULTS={ca:'0.5',vt:'50',va:'10',M:'60.05',oxN:'0.1',oxV:'10',t1:'',t2:'',significant:3};
+const AD_DEFAULTS={ca:'0.5',vt:'50',va:'10',M:'60.05',oxN:'0.1',oxV:'10',trials:['',''],significant:3};
 const AD_SPEC=[['ca','아세트산 원액 농도','mol/L'],['vt','플라스크 총 부피','mL'],['va','적정에 쓴 거른 용액','mL'],['M','아세트산 분자량','g/mol'],['oxN','옥살산 농도','N'],['oxV','옥살산 부피','mL']];
 const AD_ACID=[50,40,30,20,10,5]; // manual: mL of 0.5 N acetic acid in flasks 1~6
 const AD_SAMPLES=[['실온','22',[18.8,14.6,10.4,5.0,1.7,0.2]],['35 ℃','35',[20.2,15.2,11,6.2,1.9,0.3]]];
+const AD_MAX_TRIALS=20;
 let adChart='freundlich',adSim={};
 const adRows=()=>AD_ACID.map(va=>({va:String(va),m:'',v:''}));
 const adGroup=(name='실온',temp='')=>({id:uid(),name,temp,rows:adRows()});
@@ -13,7 +14,10 @@ function adSafe(raw){
  const text=x=>typeof x==='string'&&x.length<100?x:typeof x==='number'&&valid(x)?String(x):'';
  const id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(x)?x:uid();
  const p=ADSORB.create(raw.name.trim().slice(0,100));p.id=id(raw.id);p.updated=typeof raw.updated==='string'?raw.updated:p.updated;
- for(const k of [...AD_SPEC.map(s=>s[0]),'t1','t2'])p.spec[k]=text(raw.spec?.[k]??AD_DEFAULTS[k]);
+ for(const [k] of AD_SPEC)p.spec[k]=text(raw.spec?.[k]??AD_DEFAULTS[k]);
+ /* projects saved before this had exactly two values, t1 and t2 */
+ const trials=Array.isArray(raw.spec?.trials)?raw.spec.trials:[raw.spec?.t1??'',raw.spec?.t2??''];
+ p.spec.trials=trials.length&&trials.length<=AD_MAX_TRIALS?trials.map(text):['',''];
  p.spec.significant=Number(raw.spec?.significant)===2?2:3;
  p.groups=raw.groups.map((g,i)=>{
   const o=adGroup(typeof g?.name==='string'?g.name.slice(0,60):'비교 '+i,text(g?.temp));o.id=id(g?.id);
@@ -24,9 +28,9 @@ function adSafe(raw){
 }
 /* NaOH standardisation against oxalic acid: N_ox·V_ox = C·V̄ */
 function adNaOH(spec){
- const t1=N(spec.t1),t2=N(spec.t2),ox=N(spec.oxN),ov=N(spec.oxV);
- if(![t1,t2,ox,ov].every(v=>valid(v)&&v>0))return {t1,t2,mean:NaN,c:NaN};
- const mean=(t1+t2)/2;return {t1,t2,mean,c:ox*ov/mean};
+ const t=spec.trials.map(N),ox=N(spec.oxN),ov=N(spec.oxV);
+ if(![...t,ox,ov].every(v=>valid(v)&&v>0))return {t,mean:NaN,c:NaN};
+ const mean=t.reduce((a,b)=>a+b,0)/t.length;return {t,mean,c:ox*ov/mean};
 }
 function adRow(row,spec,naoh){
  const va=N(row.va),m=N(row.m),v=N(row.v),ca=N(spec.ca),vt=N(spec.vt),al=N(spec.va),M=N(spec.M);
@@ -61,7 +65,7 @@ function adData(){
  const g=activeGroup(),p=project.spec;
  const cell=(r,i,k,label)=>'<td><input class="cell" type="number" step="any" data-arow="'+i+'" data-akey="'+k+'" value="'+val(r[k])+'" aria-label="'+(i+1)+'번 '+label+'"></td>';
  E('workspace').innerHTML=header('실험 데이터',action('예시 데이터 불러오기','sample')+action('비우기','clear','quiet'))+
- '<h2 class="lin-title">NaOH 표준화</h2><div class="flow-set ad-naoh">'+field('1회 소비량','t1',p.t1,'mL','aspec')+field('2회 소비량','t2',p.t2,'mL','aspec')+'</div>'+
+ '<h2 class="lin-title">NaOH 표준화</h2><div class="flow-set ad-naoh">'+p.trials.map((v,i)=>'<span class="trial"><label class="field">'+(i+1)+'회 소비량 <input class="number" type="number" step="any" data-atrial="'+i+'" value="'+val(v)+'"> <span class="unit">mL</span></label><button type="button" data-action="del-trial" data-trial="'+i+'" title="'+(i+1)+'회 삭제" aria-label="'+(i+1)+'회 삭제" '+(p.trials.length<=1?'disabled':'')+'>×</button></span>').join('')+'<button class="quiet" data-action="add-trial" '+(p.trials.length>=AD_MAX_TRIALS?'disabled':'')+'>+ 적정 추가</button></div>'+
  '<details class="spec"><summary>실험 조건 · 시약</summary><div class="field-grid">'+AD_SPEC.map(([k,l,u])=>field(l,k,p[k],u,'aspec')).join('')+'</div><div class="field-grid"><label>상수 표시 <select data-display="significant">'+option('유효숫자 3자리',3,p.significant)+option('유효숫자 2자리',2,p.significant)+'</select></label></div></details>'+
  groupTabs()+'<div class="section-heading"><h2>'+esc(g.name)+'</h2>'+'</div>'+
  '<div class="flow-set"><label class="field">온도 <input class="number" type="number" step="any" data-atemp value="'+val(g.temp)+'"> <span class="unit">℃</span></label></div>'+
@@ -74,7 +78,7 @@ function adUpdate(){
  const r=adNow();
  r.rows.forEach((o,i)=>{if(E('ad-water-'+i))E('ad-water-'+i).textContent=valid(o.water)?Number(o.water.toFixed(2)):'—';if(E('ad-c0-'+i))E('ad-c0-'+i).textContent=adNum(o.c0,3)});
  const n=r.rows.filter(o=>o.ok).length;
- E('ad-status').innerHTML=n>=3?'<span class="good">'+n+'개 용액 계산 가능</span>':'NaOH 표준화 2회 값과, 용액 3개 이상의 NaOH 소비량·활성탄 질량이 필요합니다.';
+ E('ad-status').innerHTML=n>=3?'<span class="good">'+n+'개 용액 계산 가능</span>':'NaOH 표준화 적정값과, 용액 3개 이상의 NaOH 소비량·활성탄 질량이 필요합니다.';
  document.querySelectorAll('[data-arow]').forEach(el=>el.setAttribute('aria-invalid',String(el.value!==''&&!(N(el.value)>=0))));
 }
 const AD_HEAD1=[['번호'],['초기 농도','mol/L'],['NaOH 소비','mL'],['평형 농도 c','mol/L'],['흡착 농도','mol/L'],['흡착 무게 x','g'],['x/m','g/g']];
@@ -102,7 +106,7 @@ function adFormulas(g){
 function adCalcPage(){
  const g=activeGroup(),r=adNow(),p=r.naoh;
  E('workspace').innerHTML=header('결과 산출',action('계산식 복사','copy-formulas')+action('결과표 CSV','results-csv'))+
- '<h2 class="lin-title">NaOH 표준화</h2><div class="section">'+adSheet([['1회','mL'],['2회','mL'],['평균','mL'],['NaOH 농도','M']],[[valid(p.t1)?p.t1:'—',valid(p.t2)?p.t2:'—',adNum(p.mean,2),adNum(p.c)]])+'</div>'+
+ '<h2 class="lin-title">NaOH 표준화</h2><div class="section">'+adSheet([...p.t.map((_,i)=>[(i+1)+'회','mL']),['평균','mL'],['NaOH 농도','M']],[[...p.t.map(v=>valid(v)?v:'—'),adNum(p.mean,2),adNum(p.c)]])+'</div>'+
  groupTabs()+'<h2 class="lin-title">평형 농도와 흡착량 · '+esc(g.name)+adTemp(g)+'</h2><div class="section">'+adSheet(AD_HEAD1,adTable1(r))+'</div>'+
  '<h2 class="lin-title">등온식 좌표</h2><div class="section">'+adSheet(AD_HEAD2,adTable2(r))+'</div>'+
  '<h2 class="lin-title">온도에 따른 흡착 상수</h2><div class="section">'+adConstants()+'</div>'+
@@ -137,9 +141,9 @@ function adGraph(){
 function adVerifyPage(){
  const g=activeGroup(),r=adNow(),entries=[];
  const add=(state,label,detail,question,items)=>entries.push({state,label,detail,question,items});
- const {t1,t2,c}=r.naoh;
- if(!valid(c))add(false,'NaOH 표준화','1회와 2회 소비량 입력 필요');
- else{const gap=Math.abs(t1-t2);add(gap>0.1?null:true,'NaOH 표준화','농도 '+adNum(c)+' M · 두 번의 차이 '+adNum(gap,2)+' mL',gap>0.1?'두 적정의 차이가 농도에 얼마나 영향을 줄까요?':null,['종말점 색을 같은 기준으로 판단했나요?','뷰렛 눈금을 읽는 위치가 같았나요?'])}
+ const {t,c}=r.naoh;
+ if(!valid(c))add(false,'NaOH 표준화','모든 회차의 소비량 입력 필요');
+ else{const gap=Math.max(...t)-Math.min(...t);add(t.length<2||gap>0.1?null:true,'NaOH 표준화','농도 '+adNum(c)+' M · '+(t.length<2?'1회 측정':t.length+'회 중 최대 차이 '+adNum(gap,2)+' mL'),t.length<2?'한 번의 적정만으로 값을 믿을 수 있을까요?':gap>0.1?'적정 사이의 차이가 농도에 얼마나 영향을 줄까요?':null,['종말점 색을 같은 기준으로 판단했나요?','뷰렛 눈금을 읽는 위치가 같았나요?'])}
  const bad=r.rows.map((o,i)=>valid(o.c)&&!(o.x>0&&o.c>0)?i+1:0).filter(Boolean),n=r.rows.filter(o=>o.ok).length;
  add(!bad.length&&n>=3,'흡착량 계산',bad.length?bad.join(', ')+'번: 평형 농도가 0이거나 초기 농도 이상':n+'개 용액 계산 가능',bad.length?'흡착 후 농도가 흡착 전보다 높을 수 있을까요?':null,['적정 소비량과 NaOH 농도를 다시 확인하세요.','용액을 섞은 부피가 기록과 같나요?']);
  const up=r.rows.filter(o=>o.ok).sort((a,b)=>a.c-b.c),drop=up.filter((o,i)=>i&&o.xm<up[i-1].xm).map(o=>r.rows.indexOf(o)+1);
@@ -225,7 +229,7 @@ function adSimPage(){
 }
 function adPick(i){adSim.pick=i;const el=document.querySelector('[data-asim="c0"]');if(el)el.value=Number(adSim.flasks[i].toFixed(4));adSimOutput()}
 function adRawCSV(){
- const p=project.spec,rows=[['NaOH 1회 (mL)',p.t1],['NaOH 2회 (mL)',p.t2],...AD_SPEC.map(([k,l,u])=>[l+' ('+u+')',p[k]]),[],['온도 조건','온도 (℃)','번호','아세트산 (mL)','활성탄 (g)','NaOH 소비 (mL)']];
+ const p=project.spec,rows=[...p.trials.map((v,i)=>['NaOH '+(i+1)+'회 (mL)',v]),...AD_SPEC.map(([k,l,u])=>[l+' ('+u+')',p[k]]),[],['온도 조건','온도 (℃)','번호','아세트산 (mL)','활성탄 (g)','NaOH 소비 (mL)']];
  project.groups.forEach(g=>g.rows.forEach((r,i)=>rows.push([g.name,g.temp,i+1,r.va,r.m,r.v])));
  exportFile(safeName(project.name)+'_raw.csv',csv(rows),'text/csv;charset=utf-8');
 }
@@ -238,7 +242,7 @@ function adResultsCSV(){
 }
 function adSample(){
  if(!confirm('실온(22 ℃)과 35 ℃ 예시 데이터로 모든 온도 조건과 NaOH 값을 교체할까요?'))return;
- project.spec.t1='4.9';project.spec.t2='4.7';
+ project.spec.trials=['4.9','4.7'];
  project.groups=AD_SAMPLES.map(([name,temp,v])=>({...adGroup(name+' (예시)',temp),rows:adRows().map((r,i)=>({...r,m:'1',v:String(v[i])}))}));
  groupIndex=0;save();render();
 }
@@ -254,6 +258,8 @@ const ADSORB={
   clear:()=>{if(!confirm('선택 조건의 측정값을 비울까요?'))return;const g=activeGroup();g.rows=adRows();g.name=g.name.replace(' (예시)','');save();render()},
   'add-row':()=>{const g=activeGroup();if(g.rows.length>=200){notify('용액은 최대 200개까지 지원합니다.');return}g.rows.push({va:'',m:'',v:''});save();render();document.querySelector('[data-arow="'+(g.rows.length-1)+'"][data-akey="va"]').focus()},
   'del-row':b=>{const g=activeGroup(),i=Number(b.dataset.row);if(g.rows.length>1&&confirm((i+1)+'번 용액을 삭제할까요?')){g.rows.splice(i,1);adSim={};save();render()}},
+  'add-trial':()=>{const t=project.spec.trials;if(t.length>=AD_MAX_TRIALS)return;t.push('');save();render();document.querySelector('[data-atrial="'+(t.length-1)+'"]').focus()},
+  'del-trial':b=>{const t=project.spec.trials,i=Number(b.dataset.trial);if(t.length>1&&(t[i]===''||confirm((i+1)+'회 적정값을 삭제할까요?'))){t.splice(i,1);save();render()}},
   'sim-reset':()=>{adSim={};adSimPage()},
   'ad-model':b=>{adSim.model=b.dataset.model;adSimPage()},
   'flask-pick':b=>adPick(Number(b.dataset.flask)),
@@ -266,7 +272,8 @@ const adOpen=()=>project?.module==='adsorb';
 document.addEventListener('input',e=>{
  const t=e.target;if(!adOpen())return;
  if(t.dataset.asim!==undefined){if(t.dataset.asim==='c0'){const c=N(t.value);if(!(c>0&&c<=2))return;adSim.flasks[adSim.pick]=c}else adSim[t.dataset.asim]=t.value;adSimOutput();return}
- if(t.dataset.aspec!==undefined)project.spec[t.dataset.aspec]=t.value;
+ if(t.dataset.atrial!==undefined)project.spec.trials[Number(t.dataset.atrial)]=t.value;
+ else if(t.dataset.aspec!==undefined)project.spec[t.dataset.aspec]=t.value;
  else if(t.dataset.atemp!==undefined)activeGroup().temp=t.value;
  else if(t.dataset.arow!==undefined)activeGroup().rows[Number(t.dataset.arow)][t.dataset.akey]=t.value;
  else return;
