@@ -111,7 +111,7 @@ function renderData(){
 }
 function measurement(k,m){
  const head=['T₁','T₂','t₁','t₂'],desc=['온수 입구','온수 출구','냉수 출구','냉수 입구'];
- return '<section><div class="section-heading"><h2>'+MW[k]+'</h2><span class="note" id="status-'+k+'"></span></div><div class="flow-set">'+field('온수 유량',k+'-hot',m.hot,'L/min','flow')+field('냉수 유량',k+'-cold',m.cold,'L/min','flow')+'</div><div class="data-wrap"><table class="data-table"><thead><tr><th>회차</th>'+head.map((h,i)=>'<th>'+h+' (°C)<span>'+desc[i]+'</span></th>').join('')+'</tr></thead><tbody>'+m.rows.map((r,i)=>'<tr><td>'+(i+1)+'</td>'+r.map((v,j)=>'<td><input class="cell" type="number" step="any" data-mode="'+k+'" data-row="'+i+'" data-col="'+j+'" value="'+val(v)+'" aria-label="'+MW[k]+' '+(i+1)+'회 '+desc[j]+'"></td>').join('')+'</tr>').join('')+'<tr class="mean"><td>평균</td>'+head.map((_,j)=>'<td id="mean-'+k+'-'+j+'">—</td>').join('')+'</tr></tbody></table></div><div class="input-foot"><button class="quiet" data-action="add-row" data-mode="'+k+'">+ 회차 추가</button><button class="quiet" data-action="remove-row" data-mode="'+k+'" '+(m.rows.length<=1?'disabled':'')+'>마지막 회차 삭제</button></div></section>';
+ return '<section><div class="section-heading"><h2>'+MW[k]+'</h2><span class="note" id="status-'+k+'"></span></div><div class="flow-set">'+field('온수 유량',k+'-hot',m.hot,'L/min','flow')+field('냉수 유량',k+'-cold',m.cold,'L/min','flow')+'</div><div class="data-wrap"><table class="data-table"><thead><tr><th>회차</th>'+head.map((h,i)=>'<th>'+h+' (°C)<span>'+desc[i]+'</span></th>').join('')+'</tr></thead><tbody>'+m.rows.map((r,i)=>'<tr><td>'+(i+1)+'</td>'+r.map((v,j)=>'<td><input class="cell" type="number" step="any" data-mode="'+k+'" data-row="'+i+'" data-col="'+j+'" value="'+val(v)+'" aria-label="'+MW[k]+' '+(i+1)+'회 '+desc[j]+'"></td>').join('')+'</tr>').join('')+'</tbody></table></div><div class="input-foot"><button class="quiet" data-action="add-row" data-mode="'+k+'">+ 회차 추가</button><button class="quiet" data-action="remove-row" data-mode="'+k+'" '+(m.rows.length<=1?'disabled':'')+'>마지막 회차 삭제</button></div></section>';
 }
 function updateData(){
  for(const k of Object.keys(MW)){
@@ -124,7 +124,7 @@ function updateData(){
 }
 function afterEdit(){save();if(page==='data')(MODULES[project.module].update||updateData)()}
 const cols=[['qh','온수 방출열','kW',fmtQ],['qc','냉수 흡수열','kW',fmtQ],['q','평균 전열량','kW',fmtQ],['lm','대수평균온도차','K',fmtTemp],['Ui','내표면 기준 Uᵢ','W/(m²·K)',sig],['Uo','외표면 기준 Uₒ','W/(m²·K)',sig],['U','평균면적 기준 U','W/(m²·K)',sig]];
-function calcTable(){const results=Object.keys(MW).map(k=>result(k));return '<table class="result-table"><thead><tr><th>항목</th><th>향류</th><th>병류</th></tr></thead><tbody>'+cols.map(([key,label,unit,fmt])=>'<tr><td>'+label+' <span class="note">('+unit+')</span></td>'+results.map(r=>'<td>'+(r.ok?fmt(r[key]):'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+function calcTable(){const results=Object.keys(MW).map(k=>result(k));return '<table class="result-table"><thead><tr><th>항목</th><th>향류</th><th>병류</th></tr></thead><tbody>'+[['hi','평균 온수 입구 T₁','°C',fmtTemp],['ho','평균 온수 출구 T₂','°C',fmtTemp],['co','평균 냉수 출구 t₁','°C',fmtTemp],['ci','평균 냉수 입구 t₂','°C',fmtTemp],...cols].map(([key,label,unit,fmt])=>'<tr><td>'+label+' <span class="note">('+unit+')</span></td>'+results.map(r=>'<td>'+(r.ok?fmt(r[key]):'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
 const fml=s=>'<span class="formula-line">'+s+'</span>';
 function formulaLines(key,r){
  if(!r.ok)return ['계산 불가: '+r.reason];
@@ -264,7 +264,9 @@ function simFields(){
  const r=result(simMode);
  if(!simState&&project.simulations?.[activeGroup().id+'-'+simMode])simState=clone(project.simulations[activeGroup().id+'-'+simMode]);
  if(!simState&&r.ok)simState={hi:String(r.hi),ci:String(r.ci),vh:String(r.vh),vc:String(r.vc),U:String(r.U)};
- const s=simState||{hi:'',ci:'',vh:'',vc:'',U:''};
+ /* without measurements the simulator still starts from an ordinary condition the user can change */
+ if(!simState)simState={hi:'60',ci:'25',vh:'4',vc:'6',U:'900'};
+ const s=simState;
  return [['hi','온수 입구','°C'],['ci','냉수 입구','°C'],['vh','온수 유량','L/min'],['vc','냉수 유량','L/min'],['U','고정 U','W/(m²·K)']].map(([k,l,u])=>'<label>'+l+' <input class="number" data-sim="'+k+'" type="number" step="any" value="'+val(s[k]===''?'':valid(N(s[k]))?Number(N(s[k]).toPrecision(k==='hi'||k==='ci'?4:3)):s[k])+'"> <span class="unit">'+u+'</span></label>').join('');
 }
 /* The flow buttons sit inside the 3D box, so changing direction keeps the model loaded. */

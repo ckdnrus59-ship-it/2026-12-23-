@@ -31,7 +31,7 @@ const lastOf=(a,d)=>a.length?a[a.length-1]:d;
 /* Week 9: mole fraction of methanol from the poured volumes. */
 const vleStart=(v,s)=>{const m=v.Vm*kN(s.rhoL)/kN(s.MM),w=v.Vw*kN(s.rhoW)/kN(s.MW);return v.Vm>0&&v.Vw>0?m/(m+w):NaN};
 /* Week 12: the weighed result only belongs to the conditions that were actually run. */
-const crSame=(v,s,g)=>v.m===N(g.f.mS)&&v.T===N(g.f.Tf)&&v.V===N(s.Vs)&&v.frac===N(s.frac);
+const crSame=(v,s,g)=>v.m===N(g.f.mS)&&v.T===N(g.f.Tf)&&v.V===N(g.f.Vs)&&v.frac===N(s.frac);
 
 kitModule({
  id:'diffusion',name:'기-액 확산계수 측정',category:'물질전달',example:'예: 7주차 확산계수',
@@ -39,7 +39,7 @@ kitModule({
  fields:[['T','항온조 온도','℃','']],
  tables:[
   {key:'gas',title:'기체 확산: 액면 위치',cols:[['시간','min'],['액면 위치 z','mm']],rows:[0,10,20,30,40,50].map(t=>[t,''])},
-  {key:'others',title:'다른 조의 확산계수 (비교용)',cols:[['온도','℃'],['D','cm²/s']],rows:[['','']]},
+  {key:'others',ref:true,title:'온도에 따른 기체 확산계수: 다른 온도의 값 추가',cols:[['온도','℃'],['D','cm²/s']],rows:[['','']]},
   {key:'cal',title:'액체 확산: 검량선 (NaCl 표준용액의 전도도)',cols:[['NaCl 농도','M'],['전도도','µS']],rows:DF_CONC.map(c=>[c,'']),add:false},
   {key:'liq',title:'액체 확산: 시간별 전도도',cols:g=>[['시간','s'],...g.t.cal.map(r=>[(r[0]||'?')+' M','µS'])],rows:DF_TIMES.map(t=>[t,'','','','',''])}
  ],
@@ -47,6 +47,14 @@ kitModule({
  sample:{spec:{V:'1000'},groups:[{name:'39 ℃',f:{T:39},t:{gas:DF_GAS_Z.map((z,i)=>[i*10,z]),others:[[30,.26425],[33,.312],[36,.1883],[42,.1596],[45,.2639],[49,.1192]],cal:DF_CONC.map((c,j)=>[c,DF_K[j][14]]),liq:DF_TIMES.map((t,i)=>[t,...DF_K.map(k=>k[i])])}}]},
  calc:dfCalc,
  status:(g,r)=>'기체: '+(valid(r.D)?'계산 가능':'온도와 액면 위치 2개 이상 필요')+' · 액체: '+(r.liq.some(q=>valid(q.D))?'계산 가능':'검량선과 시간별 전도도 필요'),
+ summary:(all,s)=>{
+  const temps=[...all.filter(q=>valid(q.r.T)&&valid(q.r.D)).map(q=>[q.r.T,q.r.D,'이번 실험 · '+q.g.name]),...all.flatMap(q=>q.g.t.others.map(r=>[kN(r[0]),kN(r[1]),'추가 입력']).filter(p=>valid(p[0])&&valid(p[1])))].sort((a,b)=>a[0]-b[0]);
+  const cal=all.filter(q=>q.r.calFit).map(({g,r})=>{const f=r.calFit;return [g.name,'κ = '+kSig(f.slope)+'·C '+(f.icpt<0?'− ':'+ ')+kSig(Math.abs(f.icpt)),kSig(f.slope),kSig(f.icpt),kNum(f.r2)]});
+  return [
+   {title:'온도에 따른 기체 확산계수',head:[['온도','℃'],['D','cm²/s'],['D Fuller 추산','cm²/s'],['구분']],rows:temps.length?temps.map(([T,D,from])=>[T,kNum(D),kNum(dfFuller(T,kN(s.P),kN(s.M))),from]):[['—','—','—','—']]},
+   {title:'NaCl 검량선',head:[['조건'],['회귀식','µS'],['기울기','µS/M'],['절편','µS'],['R²']],rows:cal.length?cal:[['—','—','—','—','—']]}
+  ];
+ },
  results:(g,r)=>[
   {title:'액면 높이 변화',head:[['시간','min'],['z','mm'],['z² − z₀²','cm²']],rows:r.gas.map(([t,z,d])=>[t,z,kNum(d)])},
   {title:'기체 확산계수',head:[['증기압','mmHg'],['y_A1'],['y_B,lm'],['c','mol/cm³'],['ρ/M','mol/cm³'],['기울기','cm²/min'],['D 실험','cm²/s'],['D Fuller 추산','cm²/s'],['차이','%']],rows:[[kNum(r.p?.pv,1),kNum(r.p?.y),kNum(r.p?.ylm),kExp(r.p?.cM),kNum(r.p?.rhoM,5),kNum(r.fit?.slope),kNum(r.D),kNum(r.p?.D),kNum((r.D-r.p?.D)/r.p?.D*100,1)]]},
@@ -64,10 +72,10 @@ kitModule({
  charts:[['gas','z² − z₀² 대 시간'],['dT','온도에 따른 기체 확산계수'],['liq','전도도 대 시간'],['cal','검량선']],
  chart:(key,all,s,a)=>{
   if(key==='gas'){const series=[];all.forEach(({g,r},i)=>{series.push(kSeries(i,g.name,r.gas.map(q=>({x:q[0],y:q[2]}))));if(r.fit)series.push({...kCurve(i,'',[r.fit.min,r.fit.max].map(x=>({x,y:r.fit.slope*x+r.fit.icpt}))),dash:'5 4'})});return {svg:drawChart({series,xLabel:'시간 (min)',yLabel:'z² − z₀² (cm²)'}),note:'선은 최소제곱 직선이며 기울기로 확산계수를 구합니다.'}}
-  if(key==='dT'){const ours=all.filter(q=>valid(q.r.T)&&valid(q.r.D)).map(q=>({x:q.r.T,y:q.r.D})),others=all.flatMap(q=>q.g.t.others.map(r=>({x:kN(r[0]),y:kN(r[1])}))).filter(p=>valid(p.x)&&valid(p.y)),xs=[...ours,...others].map(p=>p.x);const lo=Math.min(25,...xs),hi=Math.max(50,...xs),curve=Array.from({length:30},(_,i)=>{const x=lo+(hi-lo)*i/29;return {x,y:dfFuller(x,kN(s.P),kN(s.M))}});return {svg:drawChart({series:[kSeries(1,'우리 실험',ours),kSeries(2,'다른 조',others),kCurve(0,'Fuller 추산',curve)],xLabel:'온도 (℃)',yLabel:'D (cm²/s)'}),note:'이론적으로 D는 온도가 오를수록 커집니다 (약 T^1.75).'}}
+  if(key==='dT'){const ours=all.filter(q=>valid(q.r.T)&&valid(q.r.D)).map(q=>({x:q.r.T,y:q.r.D})),others=all.flatMap(q=>q.g.t.others.map(r=>({x:kN(r[0]),y:kN(r[1])}))).filter(p=>valid(p.x)&&valid(p.y)),xs=[...ours,...others].map(p=>p.x);const lo=Math.min(25,...xs),hi=Math.max(50,...xs),curve=Array.from({length:30},(_,i)=>{const x=lo+(hi-lo)*i/29;return {x,y:dfFuller(x,kN(s.P),kN(s.M))}});return {svg:drawChart({series:[kSeries(1,'이번 실험',ours),kSeries(2,'추가 입력값',others),kCurve(0,'Fuller 추산',curve)],xLabel:'온도 (℃)',yLabel:'D (cm²/s)'}),note:'이론적으로 D는 온도가 오를수록 커집니다 (약 T^1.75).'}}
   if(key==='liq')return {svg:drawChart({series:a.r.liq.map((q,i)=>kSeries(i,q.C+' M',q.pts.map(p=>({x:p[0],y:p[1]})),{connect:true,dash:'none'})),xLabel:'시간 (s)',yLabel:'전도도 (µS)'}),note:a.g.name+'의 농도별 전도도입니다.'};
   const pts=a.r.cal.filter(q=>valid(q[0])&&valid(q[1])),f=a.r.calFit;
-  return {svg:drawChart({series:[kSeries(0,'표준용액',pts.map(q=>({x:q[0],y:q[1]}))),f?kCurve(1,'직선',[f.min,f.max].map(x=>({x,y:f.slope*x+f.icpt}))):kSeries(1,'',[])],xLabel:'NaCl 농도 (M)',yLabel:'전도도 (µS)'}),note:'NaCl 용액은 농도가 높을수록 전도도가 커지므로 기울기는 양수여야 합니다.'};
+  return {svg:drawChart({series:[kSeries(0,'표준용액',pts.map(q=>({x:q[0],y:q[1]}))),f?kCurve(1,'직선',[f.min,f.max].map(x=>({x,y:f.slope*x+f.icpt}))):kSeries(1,'',[])],xLabel:'NaCl 농도 (M)',yLabel:'전도도 (µS)'}),note:(f?'회귀식 κ = '+kSig(f.slope)+'·C '+(f.icpt<0?'− ':'+ ')+kSig(Math.abs(f.icpt))+' · 기울기 '+kSig(f.slope)+' µS/M · R² '+kNum(f.r2)+'. ':'')+'NaCl 용액은 농도가 높을수록 전도도가 커지므로 기울기는 양수여야 합니다.'};
  },
  verify:(g,r)=>{
   const out=[];
@@ -83,7 +91,7 @@ kitModule({
  sources:[['Fuller 식과 확산 부피: University of Michigan, Elements of CRE 14장 예제','https://websites.umich.edu/~elements/7e/14chap/summary-example1.html'],['NaCl 확산계수(약 1.48×10⁻⁵ cm²/s, 원문 수치 확인 필요): Vitagliano & Lyons, J. Am. Chem. Soc. 78, 1549 (1956)','https://doi.org/10.1021/ja01589a011']],
  /* 3D model: gets the same slope as the prediction below. */
  model3d:{src:'sim3d-diffusion.html',message:(v,s)=>{const p=valid(v.T)?dfProps(v.T,{...s,P:v.P}):null,ok=p&&v.z0>0&&v.t>0;return {lapDiffusion:ok?{temp:v.T,z0:v.z0,t:v.t,k:2*p.cM*p.D*p.y/(p.rhoM*p.ylm)*60,ps:p.pv,y:p.y}:null}}},
- sim:{title:'액면 위치 예측',fields:[['T','온도','℃',g=>simDef(g.f.T,39)],['z0','처음 위치','mm',(g,s,r)=>r.gas.length?r.gas[0][1]:18.57],['t','시간','min',(g,s,r)=>lastOf(r.gas,[50])[0]||50],['P','대기압','mmHg',(g,s)=>simDef(s.P,760)]],
+ sim:{title:'액면 위치 예측',fields:[['T','온도','℃',g=>simDef(g.f.T,30)],['z0','처음 위치','mm',(g,s,r)=>r.gas.length?r.gas[0][1]:20],['t','시간','min',(g,s,r)=>lastOf(r.gas,[50])[0]||50],['P','대기압','mmHg',(g,s)=>simDef(s.P,760)]],
   run:(v,g,r,s)=>{const p=dfProps(v.T,{...s,P:v.P});if(!p||!(v.z0>0&&v.t>0))return null;const k=2*p.cM*p.D*p.y/(p.rhoM*p.ylm)*60,z=t=>Math.sqrt((v.z0/10)**2+k*t)*10;
    return {svg:drawChart({series:[kCurve(0,'예측',Array.from({length:40},(_,i)=>({x:v.t*i/39,y:z(v.t*i/39)}))),kSeries(1,'실험',r.gas.map(q=>({x:q[0],y:q[1]})))],xLabel:'시간 (min)',yLabel:'액면 위치 (mm)'}),rows:[['증기압 (mmHg)',kNum(p.pv,1)],['D 추산 (cm²/s)',kNum(p.D)],[v.t+'분 뒤 위치 (mm)',kNum(z(v.t),2)]]}},
   note:'Fuller 추산값을 쓴 이상적인 예측입니다. 점은 선택한 조건의 실험값입니다.'}
@@ -155,32 +163,33 @@ kitModule({
 
 /* ═════ 12주차 재결정 ═════ */
 function crCalc(g,s){
- const sol=g.t.sol.map(r=>[kN(r[0]),kN(r[1])]),Tf=kN(g.f.Tf),S=kInterp(sol,Tf),mS=kN(g.f.mS),frac=kN(s.frac)/100,Vs=kN(s.Vs),rec=kN(g.f.mA)-kN(g.f.mB);
+ const sol=g.t.sol.map(r=>[kN(r[0]),kN(r[1])]),Tf=kN(g.f.Tf),S=kInterp(sol,Tf),mS=kN(g.f.mS),frac=kN(s.frac)/100,Vs=kN(g.f.Vs),rec=kN(g.f.mA)-kN(g.f.mB);
  const pure=mS*frac,loss=Math.min(pure,S*Vs/1000),theory=pure-loss;
  return {sol,Tf,S,mS,pure,loss,theory,rec,yield:theory>0?rec/theory*100:NaN,total:pure>0?rec/pure*100:NaN,est:mS>0?(rec+loss)/mS*100:NaN};
 }
 const CR_SOL=[[20,4],[25,5.6],[100,50]];
+const CR_SOLVENTS=['H2O','Isopropyl alcohol','Benzene'],CR_DISSOLVE=['거의 녹지 않음','일부 용해','완전 용해'];
 kitModule({
  id:'crystal',name:'결정법에 의한 정제',category:'분리정제',example:'예: 12주차 재결정',
- spec:[['frac','시료 중 아세트아닐라이드 비율','wt%','80'],['Vs','용매(물) 부피','mL','40']],
- fields:[['mS','불순 시료','g','2.0'],['Tf','식은 용액 온도','℃',''],['mB','비커 + 여과지','g',''],['mA','비커 + 여과지 + 건조 결정','g','']],
+ spec:[['frac','시료 중 아세트아닐라이드 비율','wt%','80']],
+ fields:[['mS','불순 시료','g',''],['Vs','용매(물) 부피','mL',''],['Tf','식은 용액 온도','℃',''],['mB','비커 + 여과지','g',''],['mA','비커 + 여과지 + 건조 결정','g','']],
  tables:[
-  {key:'obs',title:'용매 선택 관찰',cols:[['용매','','text'],['상온에서 녹는 정도','','text'],['가열 후','','text'],['냉각할 때 결정','','text']],rows:[['H2O','','',''],['Isopropyl alcohol','','',''],['Benzene','','','']]},
-  {key:'sol',title:'아세트아닐라이드의 물 용해도',cols:[['온도','℃'],['용해도','g/L']],rows:CR_SOL}
+  {key:'obs',title:'용매 선택 관찰',add:false,cols:[['용매 종류','','fixed'],['상온에서의 용해 정도','',CR_DISSOLVE],['가열 후 용해 정도','',CR_DISSOLVE],['냉각 후 결정 생성량','',['없음','적음','보통','많음']],['결정 생성 순서','',['첫 번째','두 번째','세 번째','생성 안 됨']]],rows:CR_SOLVENTS.map(n=>[n,'','','',''])},
+  {key:'sol',ref:true,title:'문헌·기준값: 아세트아닐라이드의 물 용해도',cols:[['온도','℃'],['용해도','g/L']],rows:CR_SOL}
  ],
  groups:[{name:'우리 조'}],
- sample:{groups:[{name:'재결정',f:{mS:2.02,Tf:24,mB:104.6822,mA:106.056},t:{obs:[['H2O','거의 안 녹음','녹음','가장 먼저, 가장 많음'],['Isopropyl alcohol','약간 녹음 (기름층)','녹음','가장 적음'],['Benzene','거의 안 녹음','녹음','두 번째']],sol:CR_SOL}}]},
+ sample:{groups:[{name:'재결정',f:{mS:2.02,Vs:40,Tf:24,mB:104.6822,mA:106.056},t:{obs:[['H2O','거의 녹지 않음','완전 용해','많음','첫 번째'],['Isopropyl alcohol','일부 용해','완전 용해','적음','세 번째'],['Benzene','거의 녹지 않음','완전 용해','보통','두 번째']],sol:CR_SOL}}]},
  calc:crCalc,
  status:(g,r)=>valid(r.yield)?'수율 계산 가능':'시료 질량, 용액 온도(용해도 표 범위), 결정 질량을 입력하세요.',
  results:g=>{const r=kitCalc(g);return [
-  {title:'용매 선택',head:[['용매'],['상온'],['가열 후'],['냉각']],rows:g.t.obs.map(q=>[0,1,2,3].map(i=>q[i]||'—'))},
+  {title:'용매 선택',head:[['용매'],['상온'],['가열 후'],['결정 생성량'],['생성 순서']],rows:g.t.obs.map(q=>[0,1,2,3,4].map(i=>q[i]||'—'))},
   {title:'회수량과 수율',head:[['순수 성분','g'],['용해도','g/L'],['용액에 남는 양','g'],['이론 회수량','g'],['실제 회수량','g'],['수율','%']],rows:[[kNum(r.pure),kNum(r.S,2),kNum(r.loss),kNum(r.theory),kNum(r.rec),kNum(r.yield,2)]]},
   {title:'시료 성분비 추정',head:[['넣은 순수 성분 대비 회수','%'],['추정 아세트아닐라이드','wt%'],['추정 불순물','wt%']],rows:[[kNum(r.total,2),kNum(r.est,2),kNum(100-r.est,2)]]}
  ]},
  formulas:(g,r,s)=>valid(r.yield)?[
   '순수 성분 = '+g.f.mS+' × '+s.frac+'/100 ≈ '+kNum(r.pure)+' g',
   '용해도 ('+g.f.Tf+' ℃, 선형 보간) ≈ '+kNum(r.S,2)+' g/L',
-  '용액에 남는 양 = '+kNum(r.S,2)+' × '+s.Vs+'/1000 ≈ '+kNum(r.loss)+' g',
+  '용액에 남는 양 = '+kNum(r.S,2)+' × '+g.f.Vs+'/1000 ≈ '+kNum(r.loss)+' g',
   '이론 회수량 = '+kNum(r.pure)+' − '+kNum(r.loss)+' ≈ '+kNum(r.theory)+' g',
   '실제 회수량 = '+g.f.mA+' − '+g.f.mB+' ≈ '+kNum(r.rec)+' g',
   '수율 = '+kNum(r.rec)+'/'+kNum(r.theory)+' × 100 ≈ '+kNum(r.yield,2)+' %',
@@ -198,7 +207,7 @@ kitModule({
  sources:[['용해도 기본값: 12주차 매뉴얼과 결과보고서의 값 (20·25 ℃, 끓는 물 1 g/20 mL)','']],
  /* 3D model: the five steps of the manual; the sim inputs drive dissolving, cooling and filtering. */
  model3d:{src:'sim3d-crystal.html',message:(v,s,g,r)=>{const same=crSame(v,s,g);return {lapCrystal:{m:v.m,V:v.V,T:v.T,frac:v.frac,sol:r.sol.filter(q=>valid(q[0])&&valid(q[1])).sort((a,b)=>a[0]-b[0]),rec:same?r.rec:null,theory:same?r.theory:null,yld:same?r.yield:null,obs:g.t.obs}}}},
- sim:{title:'용매량과 냉각 온도에 따른 회수',fields:[['m','불순 시료','g',g=>simDef(g.f.mS,2)],['frac','아세트아닐라이드 비율','wt%',(g,s)=>simDef(s.frac,80)],['V','용매(물)','mL',(g,s)=>simDef(s.Vs,40)],['T','식히는 온도','℃',g=>simDef(g.f.Tf,24)]],
+ sim:{title:'용매량과 냉각 온도에 따른 회수',fields:[['m','불순 시료','g',g=>simDef(g.f.mS,2)],['frac','아세트아닐라이드 비율','wt%',(g,s)=>simDef(s.frac,80)],['V','용매(물)','mL',g=>simDef(g.f.Vs,40)],['T','식히는 온도','℃',g=>simDef(g.f.Tf,24)]],
   run:(v,g,r,s)=>{const pure=v.m*v.frac/100,at=T=>{const S=kInterp(r.sol,T);return valid(S)?Math.max(0,pure-S*v.V/1000):NaN};if(!(v.m>0&&v.V>0&&v.frac>0&&v.frac<=100)||!valid(at(v.T)))return null;
    const curve=Array.from({length:61},(_,i)=>({x:20+i*80/60,y:at(20+i*80/60)/pure*100})).filter(p=>valid(p.y));
    return {svg:drawChart({series:[kCurve(0,'회수율',curve),kSeries(1,'선택 온도',[{x:v.T,y:at(v.T)/pure*100}])],xLabel:'식히는 온도 (℃)',yLabel:'이론 회수율 (%)'}),rows:[['이론 회수량 (g)',kNum(at(v.T))],['이론 회수율 (%)',kNum(at(v.T)/pure*100,1)],['용액에 남는 양 (g)',kNum(pure-at(v.T))]]}},

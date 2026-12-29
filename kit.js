@@ -57,10 +57,14 @@ const kitCalc=(g=activeGroup())=>kitDef().calc(g,project.spec);
 const kitSection=g=>g.name;
 
 /* ── 실험 데이터 ── */
+function kitSelect(tb,options,value,i,j,label){
+ const list=value&&!options.includes(value)?[...options,value]:options;
+ return '<td><select class="cell kit-select" data-ktable="'+tb.key+'" data-krow="'+i+'" data-kcol="'+j+'" aria-label="'+esc(label)+' '+(i+1)+'행">'+['',...list].map(o=>'<option value="'+esc(o)+'"'+(o===value?' selected':'')+'>'+esc(o||'선택')+'</option>').join('')+'</select></td>';
+}
 function kitTable(tb,g){
  const cols=kitCols(tb,g),rows=g.t[tb.key];
  const head=cols.map(([l,u],j)=>'<th id="kh-'+tb.key+'-'+j+'">'+esc(l)+(u?'<span>'+esc(u)+'</span>':'')+'</th>').join('')+(tb.add===false?'':'<th class="row-del"></th>');
- const body=rows.map((r,i)=>'<tr>'+cols.map(([l,,type],j)=>'<td><input class="cell'+(type==='text'?' kit-text':'')+'" '+(type==='text'?'type="text"':'type="number" step="any"')+' data-ktable="'+tb.key+'" data-krow="'+i+'" data-kcol="'+j+'" value="'+esc(r[j]??'')+'" aria-label="'+esc(l)+' '+(i+1)+'행"></td>').join('')+(tb.add===false?'':rowDelete(i,rows.length,'data-ktable="'+tb.key+'"'))+'</tr>').join('');
+ const body=rows.map((r,i)=>'<tr>'+cols.map(([l,,type],j)=>type==='fixed'?'<td>'+esc(r[j]??'')+'</td>':Array.isArray(type)?kitSelect(tb,type,r[j]??'',i,j,l):'<td><input class="cell'+(type==='text'?' kit-text':'')+'" '+(type==='text'?'type="text"':'type="number" step="any"')+' data-ktable="'+tb.key+'" data-krow="'+i+'" data-kcol="'+j+'" value="'+esc(r[j]??'')+'" aria-label="'+esc(l)+' '+(i+1)+'행"></td>').join('')+(tb.add===false?'':rowDelete(i,rows.length,'data-ktable="'+tb.key+'"'))+'</tr>').join('');
  return '<h2 class="lin-title">'+esc(tb.title)+'</h2><div class="data-wrap"><table class="data-table kit-table"><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div>'+
  (tb.add===false?'<div class="section"></div>':'<div class="input-foot section"><button class="quiet" data-action="add-row" data-ktable="'+tb.key+'">+ 행 추가</button></div>');
 }
@@ -70,7 +74,7 @@ function kitData(){
  '<details class="spec"><summary>실험 조건 · 상수</summary><div class="field-grid">'+def.spec.map(([k,l,u])=>field(l,k,p[k],u,'kspec')).join('')+'</div><div class="field-grid"><label>결과 표시 <select data-display="significant">'+option('유효숫자 3자리',3,p.significant)+option('유효숫자 2자리',2,p.significant)+'</select></label></div></details>'+
  groupTabs()+'<div class="section-heading"><h2>'+esc(g.name)+'</h2>'+'</div>'+
  (def.fields.length?'<div class="flow-set">'+def.fields.map(([k,l,u])=>field(l,k,g.f[k],u,'kfield')).join('')+'</div>':'')+
- def.tables.map(tb=>kitTable(tb,g)).join('')+
+ def.tables.filter(tb=>!tb.ref).map(tb=>kitTable(tb,g)).join('')+
  '<div class="input-foot"><span class="note" id="kit-status"></span>'+action('결과 산출','page','primary','data-page="calc"')+'</div>';
  kitUpdate();
 }
@@ -83,11 +87,12 @@ function kitUpdate(){
 
 /* ── 결과 산출 ── */
 const kitSummary=()=>{const def=kitDef();return def.summary?def.summary(project.groups.map(g=>({g,r:kitCalc(g)})),project.spec):[]};
+const kitResultSheets=()=>kSheets(kitDef().results(activeGroup(),kitCalc(),project.spec))+kSheets(kitSummary());
 function kitFormulas(g){return kitDef().formulas(g,kitCalc(g),project.spec)}
 const kitSub=s=>s.replace(/_\{([^}]+)\}/g,'<sub>$1</sub>');
 function kitCalcPage(){
  const def=kitDef(),g=activeGroup();
- E('workspace').innerHTML=header('결과 산출',action('계산식 복사','copy-formulas')+action('결과표 CSV','results-csv'))+groupTabs()+kSheets(def.results(g,kitCalc(),project.spec))+kSheets(kitSummary())+
+ E('workspace').innerHTML=header('결과 산출',action('계산식 복사','copy-formulas')+action('결과표 CSV','results-csv'))+groupTabs()+def.tables.filter(tb=>tb.ref).map(tb=>kitTable(tb,g)).join('')+'<div id="kit-results">'+kitResultSheets()+'</div>'+
  '<h2 class="lin-title">계산 과정</h2><details class="formula-details"><summary><strong>'+esc(g.name)+'</strong></summary><div class="theory-body">'+kitFormulas(g).map(t=>'<div class="formula-line">'+kitSub(esc(t))+'</div>').join('')+'</div></details>';
 }
 
@@ -142,7 +147,7 @@ function kitSimOutput(){
  E('kit-sim-output').innerHTML='<div class="plot-grid"><figure>'+out.svg+'</figure><div class="plot-side"><h2>예측</h2>'+linTable(['항목','값'],out.rows.map(([l,x])=>linRow(esc(l),[esc(String(x))])))+'</div></div><p class="notice">'+esc(def.sim.note)+'</p>';
 }
 
-/* ── 내보내기 파일 · 예시 · 편집 ── */
+/* ── 내보내기 파일 · 편집 ── */
 function kitRawCSV(){
  const def=kitDef(),rows=[...def.spec.map(([k,l,u])=>[l+(u?' ('+u+')':''),project.spec[k]])];
  project.groups.forEach(g=>{rows.push([],[kitSection(g)]);def.fields.forEach(([k,l,u])=>rows.push([l+(u?' ('+u+')':''),g.f[k]]));def.tables.forEach(tb=>{rows.push([tb.title],kitCols(tb,g).map(([l,u])=>l+(u?' ('+u+')':'')),...g.t[tb.key])})});
@@ -183,7 +188,8 @@ document.addEventListener('input',e=>{
  else if(t.dataset.kfield!==undefined)activeGroup().f[t.dataset.kfield]=t.value;
  else if(t.dataset.krow!==undefined)activeGroup().t[t.dataset.ktable][Number(t.dataset.krow)][Number(t.dataset.kcol)]=t.value;
  else return;
- save();kitUpdate();
+ save();
+ if(page==='data')kitUpdate();else if(E('kit-results'))E('kit-results').innerHTML=kitResultSheets();
 });
 document.addEventListener('change',e=>{if(kitDef()&&e.target.id==='kit-chart'){kitChart=e.target.value;kitGraph()}});
 const kitCell=(table,row,col)=>document.querySelector('[data-ktable="'+table+'"][data-krow="'+row+'"][data-kcol="'+col+'"]');

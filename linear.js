@@ -67,24 +67,27 @@ function linData(){
  E('workspace').innerHTML=header('실험 데이터',action('예시 데이터 불러오기','sample')+action('비우기','clear','quiet'))+groupTabs()+
  '<details class="spec"><summary>실험 조건 · 장치 규격</summary><div class="field-grid">'+LIN_SPEC.map(([k,l,u])=>field(linSub(l),k,p[k],u,'lspec')).join('')+'</div><p class="note">장치 규격은 2주차 실험 매뉴얼 기준입니다.</p><div class="field-grid"><label>온도 표시 <select data-display="temperaturePlaces">'+option('소수 첫째 자리',1,dp())+option('정수',0,dp())+'</select></label><label>계산 결과 <select data-display="significant">'+option('유효숫자 3자리',3,p.significant)+option('유효숫자 2자리',2,p.significant)+'</select></label></div></details>'+
  '<div class="flow-set">'+(linNamedByMetal(g)?'':'<label>시편 재질 <select id="lin-material">'+Object.entries(LIN_MATERIALS).map(([k,[n]])=>option(n,k,g.material)).join('')+'</select></label>')+LIN_FIELDS.map(([k,l,type,u])=>'<label class="field">'+l+' <input class="number" type="'+type+'"'+(type==='number'?' step="any"':'')+' data-lfield="'+k+'" value="'+val(g[k])+'"> <span class="unit">'+u+'</span></label>').join('')+'</div>'+
- '<div class="data-wrap"><table class="data-table linear-table"><thead><tr><th>회차</th>'+Array.from({length:10},(_,j)=>'<th>T<sub>'+(j+1)+'</sub> (°C)</th>').join('')+'<th class="row-del"></th></tr></thead><tbody>'+g.rows.map((r,i)=>'<tr><td>'+(i+1)+'</td>'+r.map((v,j)=>'<td><input class="cell" type="number" step="any" data-lrow="'+i+'" data-lcol="'+j+'" value="'+val(v)+'" aria-label="'+(i+1)+'회 T'+(j+1)+'"></td>').join('')+rowDelete(i,g.rows.length)+'</tr>').join('')+'<tr class="mean"><td>평균</td>'+Array.from({length:10},(_,j)=>'<td id="lin-mean-'+j+'">—</td>').join('')+'<td></td></tr></tbody></table></div>'+
- '<div class="input-foot"><button class="quiet" data-action="add-row">+ 회차 추가</button></div>'+
- '<div class="section-heading lin-gap"><h2>온도차 (°C)</h2><span class="note" id="lin-status"></span></div><div class="data-wrap" id="lin-diffs"></div>'+
+ '<div class="data-wrap"><table class="data-table linear-table"><thead><tr><th>회차</th>'+Array.from({length:10},(_,j)=>'<th>T<sub>'+(j+1)+'</sub> (°C)</th>').join('')+'<th class="row-del"></th></tr></thead><tbody>'+g.rows.map((r,i)=>'<tr><td>'+(i+1)+'</td>'+r.map((v,j)=>'<td><input class="cell" type="number" step="any" data-lrow="'+i+'" data-lcol="'+j+'" value="'+val(v)+'" aria-label="'+(i+1)+'회 T'+(j+1)+'"></td>').join('')+rowDelete(i,g.rows.length)+'</tr>').join('')+'</tbody></table></div>'+
+ '<div class="input-foot"><button class="quiet" data-action="add-row">+ 회차 추가</button><button class="quiet" data-action="pop-row" '+(g.rows.length<=1?'disabled':'')+'>− 마지막 회차 삭제</button></div>'+
+ '<p class="note" id="lin-status"></p>'+
  '<div class="input-foot"><span class="note">엑셀의 연속 셀을 복사해 측정표에 붙여넣을 수 있습니다.</span>'+action('결과 산출','page','primary','data-page="calc"')+'</div>';
  linUpdate();
 }
 function linUpdate(){
  const r=linNow();
- r.T.forEach((v,j)=>{if(E('lin-mean-'+j))E('lin-mean-'+j).textContent=linT(v)});
  E('lin-status').innerHTML=r.ok?'<span class="good">계산 가능</span>':'<span class="'+(r.condition?'warning':'muted')+'">'+esc(r.reason)+'</span>';
- E('lin-diffs').innerHTML='<table class="data-table linear-diffs"><thead><tr>'+['Δt₁,₂','Δt₂,₃','Δt₃,₄','Δt₇,₈','Δt₈,₉','Δt₉,₁₀','Δt_R','Δt_a (T₄−T₅)','Δt_b (T₆−T₇)'].map(h=>'<th>'+linSub(h)+'</th>').join('')+'</tr></thead><tbody><tr>'+[...r.diffs,r.dtR,r.dta,r.dtb].map(v=>'<td>'+(valid(v)?Number(v.toFixed(2)):'—')+'</td>').join('')+'</tr></tbody></table>';
  document.querySelectorAll('[data-lrow]').forEach(el=>el.setAttribute('aria-invalid',String(el.value!==''&&!linTemp(N(el.value)))));
 }
 const LIN_COLS=[['dtR','기준봉 평균 온도차 Δt_R','°C'],['dta','시편 a 온도차 Δt_a','°C'],['dtb','시편 b 온도차 Δt_b','°C'],['kap','겉보기 열전도율 k_a′','kcal/(m·h·°C)'],['kbp','겉보기 열전도율 k_b′','kcal/(m·h·°C)'],['k','열전도율 k','kcal/(m·h·°C)'],['kSI','열전도율 k','W/(m·K)']];
 /* Metals are listed from the highest literature value down. */
 const LIN_ORDER=Object.keys(LIN_MATERIALS).sort((a,b)=>LIN_MATERIALS[b][1]-LIN_MATERIALS[a][1]);
 const LIN_METRICS={k:'실험값 k',ref:'문헌값',ka:'겉보기 k_a′ (4 mm)',kb:'겉보기 k_b′ (2 mm)'};
-let linMetric='k',linSim={};
+let linMetric='k',linSim={},linUnit='kcal';
+/* Screens default to the unit of the lab report; literature values are published in W/(m·K). */
+const linUnitName=()=>linUnit==='kcal'?'kcal/(m·h·°C)':'W/(m·K)';
+const linConv=w=>linUnit==='kcal'?w/LIN_W:w;
+const linRef=w=>linUnit==='kcal'?sig(w/LIN_W):String(w);
+const linUnitSelect=()=>'<label for="lin-unit">열전도율 단위</label><select id="lin-unit">'+option('kcal/(m·h·°C)','kcal',linUnit)+option('W/(m·K)','si',linUnit)+'</select>';
 function linMetals(){
  /* mean over the groups of one metal, converted to W/(m·K) */
  const mean=(m,key)=>{const v=project.groups.filter(g=>g.material===m).map(g=>linNow(g)).filter(r=>r.ok).map(r=>r[key]*LIN_W);return v.length?v.reduce((a,b)=>a+b,0)/v.length:NaN};
@@ -113,15 +116,15 @@ function linBars(items,yLabel){
  return activePlot='<svg xmlns="http://www.w3.org/2000/svg" class="plot-svg" viewBox="0 0 660 330" role="img" aria-label="'+esc(yLabel)+'">'+c+'</svg>';
 }
 function linGraphPage(){
- E('workspace').innerHTML=header('데이터 분석',action('PNG 저장','graph-png')+action('SVG 저장','graph-svg'))+'<div class="chart-controls"><label for="lin-metric">그래프</label><select id="lin-metric">'+Object.entries(LIN_METRICS).map(([k,t])=>option(t,k,linMetric)).join('')+'</select></div><div id="graph-content"></div>';
+ E('workspace').innerHTML=header('데이터 분석',action('PNG 저장','graph-png')+action('SVG 저장','graph-svg'))+'<div class="chart-controls"><label for="lin-metric">그래프</label><select id="lin-metric">'+Object.entries(LIN_METRICS).map(([k,t])=>option(t,k,linMetric)).join('')+'</select>'+linUnitSelect()+'</div><div id="graph-content"></div>';
  linGraph();
 }
 function linGraph(){
  const data=linMetals(),keys=['ref','k','ka','kb'];
- E('graph-content').innerHTML='<figure class="lin-figure">'+linBars(data.map(d=>({name:d.name,value:d[linMetric]})),'k (W/(m·K))')+'</figure>'+
+ E('graph-content').innerHTML='<figure class="lin-figure">'+linBars(data.map(d=>({name:d.name,value:linConv(d[linMetric])})),'k ('+linUnitName()+')')+'</figure>'+
  '<h2 class="lin-title">어느 금속이 열을 잘 전달하나</h2><dl class="lin-rank">'+keys.map(key=>'<div><dt>'+linSub(LIN_METRICS[key])+'</dt><dd>'+linRank(data,key)+'</dd></div>').join('')+'</dl>'+
- '<div class="data-wrap"><table class="data-table lin-compare"><thead><tr><th>열전도율<span>W/(m·K)</span></th>'+data.map(d=>'<th>'+d.name+'</th>').join('')+'</tr></thead><tbody>'+
- keys.map(key=>'<tr><td>'+linSub(LIN_METRICS[key])+'</td>'+data.map(d=>'<td>'+(key==='ref'?d.ref:valid(d[key])?sig(d[key]):'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+
+ '<div class="data-wrap"><table class="data-table lin-compare"><thead><tr><th>열전도율<span>'+linUnitName()+'</span></th>'+data.map(d=>'<th>'+d.name+'</th>').join('')+'</tr></thead><tbody>'+
+ keys.map(key=>'<tr><td>'+linSub(LIN_METRICS[key])+'</td>'+data.map(d=>'<td>'+(key==='ref'?linRef(d.ref):valid(d[key])?sig(linConv(d[key])):'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+
  '<p class="notice">겉보기 값에는 접촉저항이 포함되어 있어 참고용입니다.</p>'+linSources();
 }
 /* One entry per trial plus the average, as on the manual's result sheet. */
@@ -186,7 +189,7 @@ function linVerifyPage(){
  if(valid(r.dta)&&valid(r.dtb)&&r.dtb>=r.dta)add(false,'시편 두께와 온도차','얇은 시편 b의 온도차 '+linT(r.dtb)+' °C ≥ 두꺼운 시편 a의 온도차 '+linT(r.dta)+' °C','같은 재질이라면 두꺼운 시편의 온도차가 더 커야 하지 않을까요?',['시편 a(두꺼움), b(얇음)의 설치 위치가 바뀌지 않았나요?','두 시편의 접촉 상태(체결, 표면, 서멀 그리스)가 같았나요?','T₄−T₅, T₆−T₇이 각 시편의 온도차가 맞는지 장치를 확인하세요.','두 시편을 같은 열유속에서 측정했나요?']);
  if(r.ok){
   if(r.k<0)add(false,'열전도율 부호','k = '+sig(r.k)+' kcal/(m·h·°C) (음수)','음의 열전도율은 물리적으로 무엇을 뜻할까요?',['접촉저항 R₀가 두 측정에서 같다는 가정이 성립했는지 검토하세요.','원자료의 Δt_a, Δt_b를 다시 확인하세요.']);
-  else{const ref=LIN_MATERIALS[g.material][1],diff=(r.kSI-ref)/ref*100;add(null,'문헌값 비교',LIN_MATERIALS[g.material][0]+' 실험값 '+sig(r.kSI)+' / 문헌값 '+ref+' W/(m·K) · 차이 '+(diff>=0?'+':'')+round(diff,1)+'%','이 차이를 어떤 조건으로 설명할 수 있을까요?',['온도 표시 분해능이 작은 온도차에 주는 영향을 계산해 보세요.','합금 조성에 따라 문헌값이 달라지지 않는지 확인하세요.','주위로의 열손실과 접촉저항을 검토하세요.'])}
+  else{const ref=LIN_MATERIALS[g.material][1],diff=(r.kSI-ref)/ref*100;add(null,'문헌값 비교',LIN_MATERIALS[g.material][0]+' 실험값 '+sig(r.k)+' / 문헌값 '+sig(ref/LIN_W)+' kcal/(m·h·°C) · 차이 '+(diff>=0?'+':'')+round(diff,1)+'%','이 차이를 어떤 조건으로 설명할 수 있을까요?',['온도 표시 분해능이 작은 온도차에 주는 영향을 계산해 보세요.','합금 조성에 따라 문헌값이 달라지지 않는지 확인하세요.','주위로의 열손실과 접촉저항을 검토하세요.'])}
  }
  const state=s=>s===true?['good','입력 정상']:s===false?['warning','확인 필요']:['muted','검토 대상'];
  E('workspace').innerHTML=header('결과 검증')+groupTabs()+'<div class="verification-list">'+entries.map(e=>'<div class="check-row"><span class="check-status '+state(e.state)[0]+'">'+state(e.state)[1]+'</span><div class="check-body"><strong>'+esc(e.label)+'</strong><p class="muted">'+esc(e.detail)+'</p>'+(e.question?'<details class="verify-hint"><summary>검토할 항목 보기</summary><div class="verify-prompt"><p class="verify-question">'+esc(e.question)+'</p><ul>'+e.items.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></div></details>':'')+'</div></div>').join('')+'</div><p class="notice">검토 항목은 데이터 기반 규칙으로 제시되는 탐구 질문이며, 원인이나 결론을 자동으로 확정하지 않습니다.</p>';
@@ -223,7 +226,7 @@ function linCompare(){
  const series=[{label:'실험',color:'#202124',connect:true,points:pred.map((q,i)=>({x:q.x,y:r.T[i]}))},{label:'이론',color:'#CF5C28',shape:'triangle',connect:true,points:pred}];
  const row=(name,exp,est)=>linRow(name,[exp,est]);
  return '<div class="plot-grid"><figure>'+drawChart({series,xLabel:'고온부터의 거리 (mm)',yLabel:'온도 (°C)',xForce:[0,Math.ceil(x/30)*30,30]})+'</figure><div class="plot-side">'+
- linTable(['항목','실험','이론'],[row('Δt<sub>a</sub> (°C)',linNum(r.dta),sig(da)),row('Δt<sub>b</sub> (°C)',linNum(r.dtb),sig(db)),row('k (W/(m·K))',r.ok?sig(r.kSI):'—',ref)])+'</div></div>'+
+ linTable(['항목','실험','이론'],[row('Δt<sub>a</sub> (°C)',linNum(r.dta),sig(da)),row('Δt<sub>b</sub> (°C)',linNum(r.dtb),sig(db)),row('k ('+linUnitName()+')',r.ok?sig(linConv(r.kSI)):'—',linRef(ref))])+'</div></div>'+
  '<div class="data-wrap"><table class="data-table linear-table"><thead><tr><th>°C</th>'+r.T.map((_,i)=>'<th>T<sub>'+(i+1)+'</sub></th>').join('')+'</tr></thead><tbody>'+
  linRow('실험',r.T.map(linT))+linRow('이론',pred.map(q=>q.y.toFixed(1)))+linRow('차이',pred.map((q,i)=>(d=>(d>0?'+':'')+d.toFixed(1))(Math.round((r.T[i]-q.y)*10)/10||0)))+'</tbody></table></div>'+
  '<p class="notice">이론값은 접촉저항과 열손실이 없다고 가정합니다. 차이 = 실험 − 이론.</p>';
@@ -236,23 +239,23 @@ function linSimOutput(){
  E('lin-sim-output').innerHTML='<p class="lin-flux">열유속 <strong>'+sig(s.flux/1000)+' kW/m²</strong> · 전열량 <strong>'+sig(s.q)+' W</strong></p>'+
  '<figure class="lin-figure">'+linBars(s.list,'이론 온도차 (°C)')+'<figcaption class="note">막대가 낮을수록 열이 잘 통하는 금속입니다.</figcaption></figure>'+
  '<div class="data-wrap"><table class="data-table lin-compare"><thead><tr><th>금속</th>'+s.list.map(d=>'<th>'+d.name+'</th>').join('')+'</tr></thead><tbody>'+
- [['문헌값 k<span class="note"> W/(m·K)</span>',d=>d.ref],['이론 온도차<span class="note"> °C</span>',d=>sig(d.value)],['측정 Δt<sub>a</sub> (4 mm)',d=>measured(d.m,'dta')],['측정 Δt<sub>b</sub> (2 mm)',d=>measured(d.m,'dtb')]].map(([t,f])=>'<tr><td>'+t+'</td>'+s.list.map(d=>'<td>'+f(d)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+
+ [['문헌값 k<span class="note"> '+linUnitName()+'</span>',d=>linRef(d.ref)],['이론 온도차<span class="note"> °C</span>',d=>sig(d.value)],['측정 Δt<sub>a</sub> (4 mm)',d=>measured(d.m,'dta')],['측정 Δt<sub>b</sub> (2 mm)',d=>measured(d.m,'dtb')]].map(([t,f])=>'<tr><td>'+t+'</td>'+s.list.map(d=>'<td>'+f(d)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+
  '<p class="notice">접촉저항과 열손실이 없다고 가정한 계산입니다. 측정값과의 차이는 이 가정을 검토하는 데 쓰세요.</p>'+linSources();
 }
 /* The 3D box is sim3d-linear.html; it stays loaded while the inputs change. */
 function linSend3d(){
  const frame=E('lin-sim-frame');if(!frame)return;
  const g=activeGroup(),p=project.spec,T1=linNow().T[0];
- const v={material:g.material,k:LIN_MATERIALS[g.material][1],dTR:N(linSim.dtR),startT:valid(T1)?T1:LIN_SAMPLES[g.material][4][0],la:N(p.La),lb:N(p.Lb),kr:N(p.kR)*LIN_W,lr:N(p.LR)};
+ const v={material:g.material,k:LIN_MATERIALS[g.material][1],dTR:N(linSim.dtR),startT:valid(T1)?T1:150,la:N(p.La),lb:N(p.Lb),kr:N(p.kR)*LIN_W,lr:N(p.LR)};
  v.valid=[v.dTR,v.la,v.lb,v.kr,v.lr].every(x=>valid(x)&&x>0);
  frame.contentWindow.postMessage({lapLinear:v},'*');
 }
 addEventListener('message',e=>{const f=E('lin-sim-frame'),h=e.data?.lapLinearHeight;if(f&&e.source===f.contentWindow&&Number.isFinite(h)&&h>0)f.style.height=Math.ceil(h)+'px'});
 function linSimPage(){
  const g=activeGroup(),r=linNow();
- if(linSim.group!==g.id)linSim={group:g.id,dtR:valid(r.dtR)?String(Number(r.dtR.toFixed(2))):'',L:String(project.spec.La)};
+ if(linSim.group!==g.id)linSim={group:g.id,dtR:valid(r.dtR)?String(Number(r.dtR.toFixed(2))):'4',L:String(project.spec.La)};
  E('workspace').innerHTML=header('시뮬레이터',action('실험값으로 복원','sim-reset'))+groupTabs()+'<iframe class="sim-frame" id="lin-sim-frame" src="sim3d-linear.html" title="선형 열전도 실험 장치 3D 모형"></iframe>'+
- '<h2 class="lin-title">실험값과 이론값 비교</h2><div id="lin-cmp-output"></div><h2 class="lin-title lin-gap">금속별 비교 실험</h2><div class="sim-fields">'+[['dtR','기준봉 온도차','°C'],['L','시편 두께','mm']].map(([k,l,u])=>'<label>'+l+' <input class="number" type="number" step="any" data-lsim="'+k+'" value="'+val(linSim[k])+'"> <span class="unit">'+u+'</span></label>').join('')+'</div><div id="lin-sim-output"></div>';
+ '<div class="chart-controls">'+linUnitSelect()+'</div><h2 class="lin-title">실험값과 이론값 비교</h2><div id="lin-cmp-output"></div><h2 class="lin-title lin-gap">금속별 비교 실험</h2><div class="sim-fields">'+[['dtR','기준봉 온도차','°C'],['L','시편 두께','mm']].map(([k,l,u])=>'<label>'+l+' <input class="number" type="number" step="any" data-lsim="'+k+'" value="'+val(linSim[k])+'"> <span class="unit">'+u+'</span></label>').join('')+'</div><div id="lin-sim-output"></div>';
  E('lin-sim-frame').addEventListener('load',linSend3d);
  linSimOutput();
 }
@@ -284,11 +287,17 @@ const LINEAR={
   clear:()=>{if(!confirm('선택 그룹 측정값을 비울까요? 장치 규격은 유지합니다.'))return;const g=activeGroup();Object.assign(g,{start:'',end:'',t11:'',t12:'',rows:linRows(),name:g.name.replace(' (예시)','')});save();render()},
   'add-row':()=>{const g=activeGroup();if(g.rows.length>=200){notify('회차는 최대 200개까지 지원합니다.');return}g.rows.push(Array(10).fill(''));save();render();document.querySelector('[data-lrow="'+(g.rows.length-1)+'"][data-lcol="0"]').focus()},
   'del-row':b=>{const g=activeGroup(),i=Number(b.dataset.row);if(g.rows.length>1&&confirm((i+1)+'회차를 삭제할까요?')){g.rows.splice(i,1);save();render()}},
+  'pop-row':()=>{const g=activeGroup();if(g.rows.length>1&&confirm(g.rows.length+'회차를 삭제할까요?')){g.rows.pop();save();render()}},
   'sim-reset':()=>{linSim={};linSimPage()},
   'raw-csv':linRawCSV,'results-csv':linResultsCSV
  }
 };
 const linOpen=()=>project?.module==='linear';
+document.addEventListener('change',e=>{
+ if(!linOpen()||e.target.id!=='lin-unit')return;
+ linUnit=e.target.value;
+ if(page==='graph')linGraph();else linSimOutput();
+});
 document.addEventListener('input',e=>{
  const t=e.target;if(!linOpen())return;
  if(t.dataset.lspec!==undefined)project.spec[t.dataset.lspec]=t.value;
