@@ -254,23 +254,23 @@ const $=id=>document.getElementById(id);
 const fmt=x=>!Number.isFinite(x)?'—':x===0?'0':Math.abs(x)<.001||Math.abs(x)>=10000?x.toExponential(2).replace('e-',' × 10⁻').replace('e+',' × 10⁺').replace(/([⁻⁺])([0-9]+)$/,(_,s,n)=>s+[...n].map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]).join('')):x.toFixed(Math.max(0,2-Math.floor(Math.log10(Math.abs(x)))));
 const cs=[1,.2,.15,.1,.05];
 /* 액체 확산 모형의 예시 물성 (측정값 아님) */
-const LIQ={vol:1000,D:1.5e-5,cm:.1,r:.1,len:.1};
+const LIQ={vol:700,D:1.48e-5,cm:.1,r:.1,len:.1,N:10,conc:1,t:300};
 let fluidRenderer=null;try{fluidRenderer=window.LapDiffusionRenderer?.init($('fluid3d'))||null}catch(e){console.warn('WebGL fallback',e)}if(!fluidRenderer)$('fluid3d').hidden=true;
 let mode='gas',time=0,playing=false,last=0,frame=0,idx=0,state=null,yaw=-.25,pitch=.30,zoom=1,drag=null,gasIn=null;
 function reading(label,val,unit){return '<div class="ads-reading"><span>'+label+'</span><strong>'+val+' <small>'+unit+'</small></strong></div>'}
 function gas(t){const p=gasIn;if(!p)return null;const z=Math.sqrt((p.z0/10)**2+p.k*t)*10;return {temp:p.temp,z,delta:z-p.z0,ps:p.ps,y:p.y}}
-function liquid(t){const conc=cs[idx],area=Math.PI*LIQ.r*LIQ.r*10,rate=LIQ.D*area/(LIQ.len*LIQ.vol),outer=conc*(-Math.expm1(-rate*t));return {conc,outer,k:LIQ.cm*outer*1e6}}
-const tMax=()=>mode==='gas'?(gasIn?gasIn.t:50):300;
+function liquid(t){const conc=LIQ.conc,area=Math.PI*LIQ.r*LIQ.r*LIQ.N,rate=LIQ.D*area/(LIQ.len*LIQ.vol),outer=conc*(-Math.expm1(-rate*t));return {conc,outer,k:LIQ.cm*outer*1e6}}
+const tMax=()=>mode==='gas'?(gasIn?gasIn.t:50):LIQ.t;
 function syncTime(){$('time').max=$('timeNum').max=tMax();$('time').value=time;$('timeNum').value=mode==='gas'?time.toFixed(1):Math.round(time)}
 function refresh(){
  state=mode==='gas'?gas(time):liquid(time);const s=state;
  if(!s){pause();$('meter').innerHTML='<div class="meter-heading">아래 입력값을 확인하세요</div>';return}
- $('meter').innerHTML='<div class="meter-heading">모델 예측값</div>'+(mode==='gas'?reading('항온조 온도',s.temp.toFixed(1),'°C')+reading('액면 거리 zₜ',s.z.toFixed(2),'mm')+reading('액면 하강량',fmt(s.delta),'mm')+reading('증기압',fmt(s.ps),'mmHg')+reading('기상 조성 yₐ',fmt(s.y),''):reading('시료 농도',fmt(s.conc),'M')+reading('외부 농도',fmt(s.outer),'M')+reading('전기전도도 κ',fmt(s.k),'μS')+reading('경과 시간',Math.round(time),'s'))+'<p class="meter-note">'+(mode==='gas'?'계산값 · 측정값 아님':'예시 물성 계산 · 측정값 아님')+'</p>';
+ $('meter').innerHTML='<div class="meter-heading">모델 예측값</div>'+(mode==='gas'?reading('항온조 온도',s.temp.toFixed(1),'°C')+reading('액면 거리 zₜ',s.z.toFixed(2),'mm')+reading('액면 하강량',fmt(s.delta),'mm')+reading('증기압',fmt(s.ps),'mmHg')+reading('기상 조성 yₐ',fmt(s.y),''):reading('시료 농도',fmt(s.conc),'M')+reading('외부 농도',fmt(s.outer),'M')+reading('전기전도도 κ',fmt(s.k),'μS')+reading('경과 시간',Math.round(time),'s'))+'<p class="meter-note">'+(mode==='gas'?'계산값 · 측정값 아님':'모델 계산 · 측정값 아님')+'</p>';
  drawModel();
 }
 function setTime(t){time=Math.max(0,Math.min(tMax(),t));syncTime();refresh()}
 function pause(){playing=false;cancelAnimationFrame(frame);$('play').textContent='▶ 재생'}
-function loop(now){if(!playing)return;if(!last)last=now;if(now-last>=60){const dt=Math.min(.2,(now-last)/1000);last=now;setTime(time+dt*(mode==='gas'?tMax()/12:24));if(time>=tMax()){pause();return}}else if(fluidRenderer&&!fluidRenderer.software)drawModel();frame=requestAnimationFrame(loop)}
+function loop(now){if(!playing)return;if(!last)last=now;if(now-last>=60){const dt=Math.min(.2,(now-last)/1000);last=now;setTime(time+dt*tMax()/12);if(time>=tMax()){pause();return}}else if(fluidRenderer&&!fluidRenderer.software)drawModel();frame=requestAnimationFrame(loop)}
 function setup(){
  pause();fluidRenderer?.reset();time=0;
  document.querySelectorAll('[data-mode]').forEach(e=>e.setAttribute('aria-pressed',String(e.dataset.mode===mode)));
@@ -279,8 +279,8 @@ function setup(){
  syncTime();refresh();
 }
 function drawConcs(){$('concs').innerHTML=cs.map((c,i)=>'<button class="group-tab" data-conc="'+i+'" aria-pressed="'+(i===idx)+'">'+c.toFixed(2)+' M</button>').join('')}
-$('concs').onclick=e=>{const b=e.target.closest('[data-conc]');if(!b)return;idx=+b.dataset.conc;drawConcs();refresh()};
-document.querySelectorAll('[data-mode]').forEach(e=>e.onclick=()=>{mode=e.dataset.mode;setup()});
+$('concs').onclick=e=>{const b=e.target.closest('[data-conc]');if(!b)return;idx=+b.dataset.conc;LIQ.conc=cs[idx];drawConcs();refresh();parent.postMessage({lapDiffMode:'liquid',conc:LIQ.conc},'*')};
+document.querySelectorAll('[data-mode]').forEach(e=>e.onclick=()=>{mode=e.dataset.mode;setup();parent.postMessage({lapDiffMode:mode},'*')});
 $('time').oninput=e=>{pause();setTime(+e.target.value)};$('timeNum').onfocus=e=>e.target.select();$('timeNum').onchange=e=>{pause();setTime(Number.isFinite(e.target.valueAsNumber)?e.target.valueAsNumber:time)};
 $('minus').onclick=()=>{pause();setTime(time-(mode==='gas'?10:30))};$('plus').onclick=()=>{pause();setTime(time+(mode==='gas'?10:30))};$('rewind').onclick=()=>{pause();setTime(0)};
 $('play').onclick=()=>{if(playing){pause();return}if(time>=tMax())setTime(0);playing=true;last=0;$('play').textContent='Ⅱ 일시정지';frame=requestAnimationFrame(loop)};
@@ -365,7 +365,9 @@ cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.60,Math.min(1.
 $('cameraReset').onclick=()=>{yaw=-.25;pitch=.30;zoom=1;drawModel()};
 window.addEventListener('resize',()=>drawModel());
 addEventListener('message',e=>{
- if(e.source!==parent||!e.data||!('lapDiffusion' in e.data))return;
+ if(e.source!==parent||!e.data)return;
+ if(e.data.liq){Object.assign(LIQ,e.data.liq);idx=cs.indexOf(LIQ.conc);if(mode==='liquid'){time=Math.min(time,tMax());drawConcs();syncTime();refresh()}return}
+ if(!('lapDiffusion' in e.data))return;
  const v=e.data.lapDiffusion,ok=v&&['temp','z0','t','k','ps','y'].every(k=>Number.isFinite(v[k])),jump=ok&&gasIn&&gasIn.t!==v.t;
  gasIn=ok?v:null;if(mode==='gas'){if(jump)time=v.t;time=Math.min(time,tMax());syncTime();refresh()}
 });

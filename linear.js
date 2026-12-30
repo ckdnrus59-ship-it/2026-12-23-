@@ -206,56 +206,52 @@ function linTheoryPage(){
  ];
  E('workspace').innerHTML=header('실험 이론')+'<div class="theory-list">'+list.map(([t,f,b])=>'<details class="formula-details"><summary><h2>'+t+'</h2><span class="formula-line">'+f+'</span></summary><div class="theory-body">'+esc(b)+'</div></details>').join('')+'</div>';
 }
-/* Ideal drop across one specimen of each metal for the same heat flux as the reference rod: Δt = q″L/k.
-   Literature k, no contact resistance and no heat loss. */
-function linIdeal(){
- const p=project.spec,dtR=N(linSim.dtR),L=N(linSim.L),kR=N(p.kR),LR=N(p.LR),d=N(p.d);
- if(![dtR,L,kR,LR,d].every(v=>valid(v)&&v>0))return null;
- const flux=kR*LIN_W*dtR/(LR/1000);
- return {flux,q:flux*Math.PI*(d/1000)**2/4,L,list:LIN_ORDER.map(m=>({m,name:LIN_MATERIALS[m][0],ref:LIN_MATERIALS[m][1],value:flux*(L/1000)/LIN_MATERIALS[m][1]}))};
-}
-/* Selected group's measured T1~T10 against the profile the 3D model shows: literature k, no contact resistance,
-   same T1 as measured. Sensor positions follow the rod and specimen lengths. */
-function linCompare(){
- const g=activeGroup(),r=linNow(),p=project.spec,dtR=N(linSim.dtR),kR=N(p.kR),LR=N(p.LR),La=N(p.La),Lb=N(p.Lb),ref=LIN_MATERIALS[g.material][1];
- if(![dtR,kR,LR,La,Lb].every(v=>valid(v)&&v>0))return '<div class="empty">0보다 큰 기준봉 온도차를 입력하면 실험값과 비교합니다.</div>';
- if(!r.T.every(valid))return '<div class="empty">실험 데이터에 T₁~T₁₀을 입력하면 이론값과 바로 비교합니다.</div>';
- const flux=kR*LIN_W*dtR/(LR/1000),da=flux*(La/1000)/ref,db=flux*(Lb/1000)/ref;
+/* Steady 1-D conduction through the whole column for chosen end temperatures: three reference gaps,
+   specimen a, one gap, specimen b, three gaps. Literature k, no contact resistance, no heat loss. */
+function linModel(material){
+ const p=project.spec,Th=N(linSim.Th),Tc=N(linSim.Tc),La=N(linSim.La),Lb=N(linSim.Lb),d=N(linSim.d),kR=N(p.kR)*LIN_W,LR=N(p.LR),k=LIN_MATERIALS[material][1];
+ if(![Th,Tc].every(linTemp)||!(Th>Tc)||![La,Lb,d,kR,LR].every(v=>valid(v)&&v>0))return null;
+ const flux=(Th-Tc)/(7*LR/1000/kR+(La+Lb)/1000/k),dtR=flux*LR/1000/kR,da=flux*La/1000/k,db=flux*Lb/1000/k;
  const drops=[0,dtR,dtR,dtR,da,dtR,db,dtR,dtR,dtR],gaps=[0,LR,LR,LR,La,LR,Lb,LR,LR,LR];
- let t=r.T[0],x=0;const pred=drops.map((d,i)=>({x:x+=gaps[i],y:t-=d}));
- const series=[{label:'실험',color:'#202124',connect:true,points:pred.map((q,i)=>({x:q.x,y:r.T[i]}))},{label:'이론',color:'#CF5C28',shape:'triangle',connect:true,points:pred}];
- const row=(name,exp,est)=>linRow(name,[exp,est]);
- return '<div class="plot-grid"><figure>'+drawChart({series,xLabel:'고온부터의 거리 (mm)',yLabel:'온도 (°C)',xForce:[0,Math.ceil(x/30)*30,30]})+'</figure><div class="plot-side">'+
- linTable(['항목','실험','이론'],[row('Δt<sub>a</sub> (°C)',linNum(r.dta),sig(da)),row('Δt<sub>b</sub> (°C)',linNum(r.dtb),sig(db)),row('k ('+linUnitName()+')',r.ok?sig(linConv(r.kSI)):'—',linRef(ref))])+'</div></div>'+
- '<div class="data-wrap"><table class="data-table linear-table"><thead><tr><th>°C</th>'+r.T.map((_,i)=>'<th>T<sub>'+(i+1)+'</sub></th>').join('')+'</tr></thead><tbody>'+
- linRow('실험',r.T.map(linT))+linRow('이론',pred.map(q=>q.y.toFixed(1)))+linRow('차이',pred.map((q,i)=>(d=>(d>0?'+':'')+d.toFixed(1))(Math.round((r.T[i]-q.y)*10)/10||0)))+'</tbody></table></div>'+
- '<p class="notice">이론값은 접촉저항과 열손실이 없다고 가정합니다. 차이 = 실험 − 이론.</p>';
+ let t=Th,x=0;const profile=drops.map((v,i)=>({x:x+=gaps[i],y:t-=v}));
+ return {m:material,name:LIN_MATERIALS[material][0],ref:k,flux,q:flux*Math.PI*(d/1000)**2/4,dtR,da,db,profile,length:x,Th,La,Lb,kR,LR};
+}
+/* The selected tab's measured T1~T10 next to the model at the chosen temperatures. */
+function linCompare(){
+ const g=activeGroup(),r=linNow(),s=linModel(g.material);
+ if(!s)return '<div class="empty">고온부가 저온부보다 높은 온도와, 0보다 큰 치수를 입력하세요.</div>';
+ const measured=r.T.every(valid),pred=s.profile;
+ const series=[...(measured?[{label:'실험',color:'#202124',connect:true,points:pred.map((q,i)=>({x:q.x,y:r.T[i]}))}]:[]),{label:'모델 ('+s.name+')',color:'#CF5C28',shape:'triangle',connect:true,points:pred}];
+ const row=(name,exp,est)=>linRow(name,[measured?exp:'—',est]);
+ return '<div class="plot-grid"><figure>'+drawChart({series,xLabel:'고온부터의 거리 (mm)',yLabel:'온도 (°C)',xForce:[0,Math.ceil(s.length/30)*30,30]})+'</figure><div class="plot-side">'+
+ linTable(['항목','실험','모델'],[row('전열량 (W)','—',sig(s.q)),row('Δt<sub>R</sub> (°C)',linNum(r.dtR),sig(s.dtR)),row('Δt<sub>a</sub> (°C)',linNum(r.dta),sig(s.da)),row('Δt<sub>b</sub> (°C)',linNum(r.dtb),sig(s.db)),row('k ('+linUnitName()+')',r.ok?sig(linConv(r.kSI)):'—',linRef(s.ref))])+'</div></div>'+
+ '<div class="data-wrap"><table class="data-table linear-table"><thead><tr><th>°C</th>'+pred.map((_,i)=>'<th>T<sub>'+(i+1)+'</sub></th>').join('')+'</tr></thead><tbody>'+
+ (measured?linRow('실험',r.T.map(linT)):'')+linRow('모델',pred.map(q=>q.y.toFixed(1)))+'</tbody></table></div>'+
+ '<p class="notice">모델값은 설정한 고온부·저온부 온도에서 접촉저항과 열손실이 없다고 가정한 계산입니다. 실험값은 측정 당시 조건의 값입니다.</p>';
 }
 function linSimOutput(){
  E('lin-cmp-output').innerHTML=linCompare();
- const s=linIdeal();
- if(!s){E('lin-sim-output').innerHTML='<div class="empty">0보다 큰 기준봉 온도차와 시편 두께를 입력하세요.</div>';return}
- const measured=(m,key)=>{const v=project.groups.filter(g=>g.material===m).map(g=>linNow(g)[key]).filter(valid);return v.length?linNum(v.reduce((a,b)=>a+b,0)/v.length):'—'};
- E('lin-sim-output').innerHTML='<p class="lin-flux">열유속 <strong>'+sig(s.flux/1000)+' kW/m²</strong> · 전열량 <strong>'+sig(s.q)+' W</strong></p>'+
- '<figure class="lin-figure">'+linBars(s.list,'이론 온도차 (°C)')+'<figcaption class="note">막대가 낮을수록 열이 잘 통하는 금속입니다.</figcaption></figure>'+
- '<div class="data-wrap"><table class="data-table lin-compare"><thead><tr><th>금속</th>'+s.list.map(d=>'<th>'+d.name+'</th>').join('')+'</tr></thead><tbody>'+
- [['문헌값 k<span class="note"> '+linUnitName()+'</span>',d=>linRef(d.ref)],['이론 온도차<span class="note"> °C</span>',d=>sig(d.value)],['측정 Δt<sub>a</sub> (4 mm)',d=>measured(d.m,'dta')],['측정 Δt<sub>b</sub> (2 mm)',d=>measured(d.m,'dtb')]].map(([t,f])=>'<tr><td>'+t+'</td>'+s.list.map(d=>'<td>'+f(d)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+
- '<p class="notice">접촉저항과 열손실이 없다고 가정한 계산입니다. 측정값과의 차이는 이 가정을 검토하는 데 쓰세요.</p>'+linSources();
+ const list=LIN_ORDER.map(linModel);
+ if(!list[0]){E('lin-sim-output').innerHTML='<div class="empty">온도와 치수를 확인하세요.</div>';return}
+ E('lin-sim-output').innerHTML='<figure class="lin-figure">'+linBars(list.map(d=>({name:d.name,value:d.q})),'전열량 (W)')+'<figcaption class="note">같은 온도 조건에서 막대가 높을수록 열이 잘 통하는 금속입니다.</figcaption></figure>'+
+ '<div class="data-wrap"><table class="data-table lin-compare"><thead><tr><th>금속</th>'+list.map(d=>'<th>'+d.name+'</th>').join('')+'</tr></thead><tbody>'+
+ [['문헌값 k<span class="note"> '+linUnitName()+'</span>',d=>linRef(d.ref)],['열유속<span class="note"> kW/m²</span>',d=>sig(d.flux/1000)],['전열량<span class="note"> W</span>',d=>sig(d.q)],['Δt<sub>R</sub><span class="note"> °C</span>',d=>sig(d.dtR)],['Δt<sub>a</sub><span class="note"> °C</span>',d=>sig(d.da)],['Δt<sub>b</sub><span class="note"> °C</span>',d=>sig(d.db)]].map(([t,f])=>'<tr><td>'+t+'</td>'+list.map(d=>'<td>'+f(d)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+linSources();
 }
 /* The 3D box is sim3d-linear.html; it stays loaded while the inputs change. */
 function linSend3d(){
  const frame=E('lin-sim-frame');if(!frame)return;
- const g=activeGroup(),p=project.spec,T1=linNow().T[0];
- const v={material:g.material,k:LIN_MATERIALS[g.material][1],dTR:N(linSim.dtR),startT:valid(T1)?T1:150,la:N(p.La),lb:N(p.Lb),kr:N(p.kR)*LIN_W,lr:N(p.LR)};
- v.valid=[v.dTR,v.la,v.lb,v.kr,v.lr].every(x=>valid(x)&&x>0);
+ const g=activeGroup(),s=linModel(g.material);
+ const v=s?{material:g.material,k:s.ref,dTR:s.dtR,startT:s.Th,la:s.La,lb:s.Lb,kr:s.kR,lr:s.LR,valid:true}:{material:g.material,k:LIN_MATERIALS[g.material][1],valid:false};
  frame.contentWindow.postMessage({lapLinear:v},'*');
 }
 addEventListener('message',e=>{const f=E('lin-sim-frame'),h=e.data?.lapLinearHeight;if(f&&e.source===f.contentWindow&&Number.isFinite(h)&&h>0)f.style.height=Math.ceil(h)+'px'});
+/* The settings stay when switching metal tabs, so every specimen is compared under the same condition. */
 function linSimPage(){
- const g=activeGroup(),r=linNow();
- if(linSim.group!==g.id)linSim={group:g.id,dtR:valid(r.dtR)?String(Number(r.dtR.toFixed(2))):'4',L:String(project.spec.La)};
- E('workspace').innerHTML=header('시뮬레이터',action('실험값으로 복원','sim-reset'))+groupTabs()+'<iframe class="sim-frame" id="lin-sim-frame" src="sim3d-linear.html" title="선형 열전도 실험 장치 3D 모형"></iframe>'+
- '<div class="chart-controls">'+linUnitSelect()+'</div><h2 class="lin-title">실험값과 이론값 비교</h2><div id="lin-cmp-output"></div><h2 class="lin-title lin-gap">금속별 비교 실험</h2><div class="sim-fields">'+[['dtR','기준봉 온도차','°C'],['L','시편 두께','mm']].map(([k,l,u])=>'<label>'+l+' <input class="number" type="number" step="any" data-lsim="'+k+'" value="'+val(linSim[k])+'"> <span class="unit">'+u+'</span></label>').join('')+'</div><div id="lin-sim-output"></div>';
+ const g=activeGroup(),T=linNow().T,p=project.spec;
+ if(linSim.project!==project.id){const measured=valid(T[0])&&valid(T[9])&&T[0]>T[9],n=x=>String(Number(x.toFixed(1)));linSim={project:project.id,Th:measured?n(T[0]):'150',Tc:measured?n(T[9]):'40',La:String(p.La),Lb:String(p.Lb),d:String(p.d)}}
+ E('workspace').innerHTML=header('시뮬레이터',action('처음 값으로','sim-reset'))+groupTabs()+'<iframe class="sim-frame" id="lin-sim-frame" src="sim3d-linear.html" title="선형 열전도 실험 장치 3D 모형"></iframe>'+
+ '<div class="sim-fields">'+[['Th','고온부 온도 (T₁)','°C'],['Tc','저온부 온도 (T₁₀)','°C'],['La','시편 a 두께','mm'],['Lb','시편 b 두께','mm'],['d','시편 지름','mm']].map(([k,l,u])=>'<label>'+l+' <input class="number" type="number" step="any" data-lsim="'+k+'" value="'+val(linSim[k])+'"> <span class="unit">'+u+'</span></label>').join('')+'</div>'+
+ '<div class="chart-controls">'+linUnitSelect()+'</div><h2 class="lin-title">'+esc(LIN_MATERIALS[g.material][0])+' · 설정 조건의 예측</h2><div id="lin-cmp-output"></div><h2 class="lin-title lin-gap">같은 조건에서 금속별 비교</h2><div id="lin-sim-output"></div>';
  E('lin-sim-frame').addEventListener('load',linSend3d);
  linSimOutput();
 }

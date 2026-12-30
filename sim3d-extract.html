@@ -24,7 +24,7 @@ canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}canvas
 'use strict';
 const $=id=>document.getElementById(id);
 /* [키, 버튼, 설명, 재생 시간(초)] — 매뉴얼 실험 방법 순서 */
-const STEPS=[['brew','① 가열','티백을 80~90 ℃ 물에 5분 · CaCO₃ 0.4 g',6],['filter','② 감압 여과','뜨거울 때 걸러 분액깔때기로 옮기기',5],['extract','③ 추출','주황 점 = 카페인 · 아래층이 CH₂Cl₂',0],['dry','④ 건조','Na₂SO₄ 1~2 g 넣고 5분 교반 후 여과',5],['distill','⑤ 증류','CH₂Cl₂(끓는점 39.6 ℃)만 증발',8]];
+const STEPS=[['brew','① 가열','티백을 80~90 ℃ 물에 5분 · CaCO₃ 0.4 g',6],['filter','② 감압 여과','뜨거울 때 걸러 분액깔때기로 옮기기',5],['extract','③ 추출','주황 점 = 카페인 · 아래층이 CH₂Cl₂',0],['dry','④ 수분 제거','Na₂SO₄ 1~2 g 넣고 5분 교반 후 여과',5],['distill','⑤ 증류','CH₂Cl₂(끓는점 39.6 ℃)만 증발',8]];
 const HOME={yaw:-.28,pitch:.27,zoom:1};
 let step='brew',t=0,clock=0,playing=false,last=0,yaw=HOME.yaw,pitch=HOME.pitch,zoom=HOME.zoom,drag=null;
 /* 페이지에서 받는 값: 분배계수 K, 1회 용매 Vo(mL), 횟수 n, 수용액 Vw(mL), 티백 수와 함량(mg), 실험 추출량 m(g) */
@@ -150,7 +150,7 @@ function meter(){
  if(step==='brew'){title='가열 조건';rows=reading('물',data.Vw,'mL')+reading('온도','80~90','℃')+reading('홍차 티백',data.bags,'개')+reading('티백 속 카페인',total().toFixed(1),'mg')+reading('CaCO₃','0.4','g');foot='티백 1개 '+data.mg+' mg 기준'}
  else if(step==='filter'){title='감압 여과';rows=reading('수용액',data.Vw,'mL')+reading('걸러진 양',Math.round(data.Vw*smooth(t)),'mL')+reading('거르는 것','찌꺼기');foot='모식도 · 손실은 반영하지 않음'}
  else if(step==='extract'){const s=cycle(),done=t>=1?n:s.i+(s.drain?1:0),f=exFrac(done);rows=reading('추출 회차',(s.i+1)+' / '+n,'회')+reading('받은 CH₂Cl₂',(data.Vo*s.done).toFixed(1),'mL')+reading('누적 추출률',(f*100).toFixed(1),'%')+reading('유기층의 카페인',(total()*f).toFixed(1),'mg')+reading('물층에 남은 비율',((1-f)*100).toFixed(1),'%')}
- else if(step==='dry'){title='건조';rows=reading('추출액',V,'mL')+reading('Na₂SO₄','1~2','g')+reading('교반 시간',(5*t).toFixed(1),'분')+reading('하는 일','물 제거');foot='건조 후 감압 여과로 Na₂SO₄ 제거'}
+ else if(step==='dry'){title='수분 제거';rows=reading('추출액',V,'mL')+reading('Na₂SO₄','1~2','g')+reading('교반 시간',(5*t).toFixed(1),'분')+reading('하는 일','수분 제거');foot='수분 제거 후 감압 여과로 Na₂SO₄ 제거'}
  else{const f=smooth(t);title='증류';rows=reading('CH₂Cl₂ 끓는점','39.6','℃')+reading('남은 CH₂Cl₂',(V*(1-f)).toFixed(1),'mL')+reading('예측 카페인',got.toFixed(1),'mg')+(Number.isFinite(data.m)?reading('우리 실험 추출량',(data.m*1000).toFixed(1),'mg')+reading('티백 함량 기준 수득률',(data.m*1000/total()*100).toFixed(1),'%'):'')}
  $('meter').innerHTML='<h2>'+title+'</h2>'+rows+'<p>'+foot+'</p>';
 }

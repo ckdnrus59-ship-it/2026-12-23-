@@ -181,9 +181,15 @@ function adFlasks(g){
  return c0.length?c0:AD_ACID.map(va=>0.5*va/50);
 }
 /* Where does a flask settle? Solve (C0 − c)·V·M = m·q(c) for c with the fitted isotherm. */
+/* Model constants: what the user typed, else the fit of this temperature, else an assumed value. */
+const AD_CONST={langmuir:[['a','a','g/g',0.35],['b','b','L/mol',10]],freundlich:[['k','k','',0.4],['n_','n','',0.4]]};
+function adConst(){
+ const fit=adNow()[adSim.model];
+ return AD_CONST[adSim.model].map(([key,,,assumed])=>adSim.edit?.[key]??(fit&&fit[key]>0?String(Number(fit[key].toPrecision(3))):String(assumed)));
+}
 function adPredict(C0){
- const r=adNow(),p=project.spec,m=N(adSim.m),V=N(adSim.V)/1000,M=N(p.M),fit=r[adSim.model],fr=adSim.model==='freundlich';
- if(!fit||!(C0>0&&m>0&&V>0&&M>0)||!(fr?fit.k>0&&fit.n_>0:fit.a>0&&fit.b>0))return null;
+ const r=adNow(),p=project.spec,m=N(adSim.m),V=N(adSim.V)/1000,M=N(p.M),fr=adSim.model==='freundlich',[u,w]=adConst().map(N),fit=fr?{k:u,n_:w}:{a:u,b:w};
+ if(!(C0>0&&m>0&&V>0&&M>0)||!(fr?fit.k>0&&fit.n_>0:fit.a>0&&fit.b>0))return null;
  const q=fr?c=>fit.k*c**fit.n_:c=>fit.a*fit.b*c/(1+fit.b*c);
  let lo=0,hi=C0;for(let i=0;i<60;i++){const c=(lo+hi)/2;if((C0-c)*V*M>m*q(c))lo=c;else hi=c}
  const c=(lo+hi)/2,naoh=r.naoh.c;
@@ -212,7 +218,7 @@ function adPairTable(all,rows){
 function adSimOutput(){
  adChips();adSend3d();
  const rows=adNow().rows,all=adSim.flasks.map(adPredict),s=all[adSim.pick];
- if(!s){activePlot=null;E('ad-sim-output').innerHTML='<div class="empty">선택한 온도 조건의 흡착 상수가 양수로 계산되고, 초기 농도와 활성탄 무게가 0보다 커야 합니다.</div>';return}
+ if(!s){activePlot=null;E('ad-sim-output').innerHTML='<div class="empty">초기 농도, 활성탄 무게, 용액 부피, 모델 상수를 0보다 크게 입력하세요.</div>';return}
  const top=Math.max(...all.filter(Boolean).map(o=>o.C0)),curve=Array.from({length:60},(_,i)=>{const c=(i+1)/60*top*0.9;return {x:c,y:s.q(c)}});
  const measured=rows.filter(o=>o.ok).map(o=>({x:o.c,y:o.xm}));
  E('ad-sim-output').innerHTML='<div class="plot-grid"><figure>'+drawChart({series:[{label:'모델 (흡착 등온선)',color:'#202124',noMarker:true,connect:true,dash:'none',points:curve},{label:'실험값',color:'#202124',points:measured},{label:'선택 플라스크 (모델)',color:'#CF5C28',shape:'triangle',points:[{x:s.c,y:s.xm}]}],xLabel:'평형 농도 c (mol/L)',yLabel:'x/m (g/g)'})+'</figure><div class="plot-side"><h2>'+(adSim.pick+1)+'번 플라스크</h2>'+linTable(['항목','값'],[linRow('평형 농도 (mol/L)',[adNum(s.c)]),linRow('흡착량 x (g)',[adNum(s.x)]),linRow('제거율 (%)',[adNum(s.removed,1)])])+'</div></div>'+
@@ -223,7 +229,7 @@ function adSimPage(){
  const g=activeGroup();
  if(adSim.group!==g.id){const flasks=adFlasks(g),m=N(g.rows[0]?.m);adSim={group:g.id,flasks,pick:0,V:String(project.spec.vt),m:String(m>0?m:1),model:adSim.model||'langmuir'}}
  E('workspace').innerHTML=header('시뮬레이터',action('실험값으로 복원','sim-reset'))+groupTabs()+'<div class="group-tabs" aria-label="등온식 모델 선택">'+[['langmuir','Langmuir 모델'],['freundlich','Freundlich 모델']].map(([k,t])=>action(t,'ad-model','group-tab','data-model="'+k+'" aria-pressed="'+(adSim.model===k)+'"')).join('')+'</div><div class="group-tabs" id="ad-flasks" aria-label="플라스크 선택"></div><iframe class="sim-frame" id="ad-sim-frame" src="sim3d-adsorb.html" title="활성탄 흡착 실험 장치 3D 모형"></iframe>'+
- '<div class="flow-set"><label class="field">선택 플라스크 초기 농도 <input class="number" type="number" step="any" data-asim="c0" value="'+adSim.flasks[adSim.pick]+'"> <span class="unit">mol/L</span></label><label class="field">활성탄 무게 <input class="number" type="number" step="any" data-asim="m" value="'+val(adSim.m)+'"> <span class="unit">g</span></label><label class="field">용액 부피 <input class="number" type="number" step="any" data-asim="V" value="'+val(adSim.V)+'"> <span class="unit">mL</span></label></div><div id="ad-sim-output"></div>';
+ '<div class="flow-set"><label class="field">선택 플라스크 초기 농도 <input class="number" type="number" step="any" data-asim="c0" value="'+adSim.flasks[adSim.pick]+'"> <span class="unit">mol/L</span></label><label class="field">활성탄 무게 <input class="number" type="number" step="any" data-asim="m" value="'+val(adSim.m)+'"> <span class="unit">g</span></label><label class="field">용액 부피 <input class="number" type="number" step="any" data-asim="V" value="'+val(adSim.V)+'"> <span class="unit">mL</span></label>'+AD_CONST[adSim.model].map(([key,label,unit],i)=>'<label class="field">모델 상수 '+label+' <input class="number" type="number" step="any" data-aconst="'+key+'" value="'+val(adConst()[i])+'"> <span class="unit">'+unit+'</span></label>').join('')+'</div><p class="note">'+(adNow()[adSim.model]?'모델 상수의 처음 값은 이 온도의 실험에서 구한 값입니다.':'실험 데이터가 없어 모델 상수는 가정값입니다.')+'</p><div id="ad-sim-output"></div>';
  E('ad-sim-frame').addEventListener('load',adSend3d);
  adSimOutput();
 }
@@ -271,6 +277,7 @@ const ADSORB={
 const adOpen=()=>project?.module==='adsorb';
 document.addEventListener('input',e=>{
  const t=e.target;if(!adOpen())return;
+ if(t.dataset.aconst!==undefined){(adSim.edit??={})[t.dataset.aconst]=t.value;adSimOutput();return}
  if(t.dataset.asim!==undefined){if(t.dataset.asim==='c0'){const c=N(t.value);if(!(c>0&&c<=2))return;adSim.flasks[adSim.pick]=c}else adSim[t.dataset.asim]=t.value;adSimOutput();return}
  if(t.dataset.atrial!==undefined)project.spec.trials[Number(t.dataset.atrial)]=t.value;
  else if(t.dataset.aspec!==undefined)project.spec[t.dataset.aspec]=t.value;

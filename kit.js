@@ -118,20 +118,30 @@ function kitExportPage(){E('workspace').innerHTML=header('내보내기')+'<div c
 function kitTheoryPage(){E('workspace').innerHTML=header('실험 이론')+'<div class="theory-list">'+kitDef().theory.map(([t,f,b])=>'<details class="formula-details"><summary><h2>'+esc(t)+'</h2><span class="formula-line">'+f+'</span></summary><div class="theory-body">'+esc(b)+'</div></details>').join('')+'</div>'+kitSources()}
 
 /* ── 시뮬레이터 (3D 구동 모델 자리는 비워 둔다) ── */
+/* A module may give a second set of inputs for the other half of its 3D model. */
+const kitSimDef=()=>{const d=kitDef();return kitSim.mode==='liquid'&&d.simLiquid?d.simLiquid:d.sim};
+function kitSimFields(){
+ const sim=kitSimDef(),shown=kitValues();
+ return '<h2 class="lin-title">'+esc(sim.title)+'</h2><div class="flow-set">'+sim.fields.map(([k,l,u])=>'<label class="field">'+esc(l)+' <input class="number" type="number" step="any" data-ksim="'+k+'" value="'+esc(shown[k])+'"> <span class="unit">'+esc(u)+'</span></label>').join('')+'</div>';
+}
 function kitSimPage(){
  const def=kitDef(),g=activeGroup();
  if(kitSim.group!==g.id)kitSim={group:g.id,edit:{}};
- const shown=kitValues();
  E('workspace').innerHTML=header('시뮬레이터',action('처음 값으로','sim-reset'))+groupTabs()+(def.model3d?'<iframe class="sim-frame" id="kit-sim-frame" src="'+def.model3d.src+'" title="'+def.name+' 3D 모형"></iframe>':'<div class="sim-placeholder" id="sim-slot"><strong>3D 구동 모델 자리</strong><span class="note">모델 코드를 받으면 이 칸에 연결합니다.</span></div>')+
- '<h2 class="lin-title">'+esc(def.sim.title)+'</h2><div class="flow-set">'+def.sim.fields.map(([k,l,u])=>'<label class="field">'+esc(l)+' <input class="number" type="number" step="any" data-ksim="'+k+'" value="'+esc(shown[k])+'"> <span class="unit">'+esc(u)+'</span></label>').join('')+'</div><div id="kit-sim-output"></div>';
+ '<div id="kit-sim-fields">'+kitSimFields()+'</div><div id="kit-sim-output"></div>';
  E('kit-sim-frame')?.addEventListener('load',kitSend3d);
  kitSimOutput();
 }
 /* Simulator settings: what the user typed, otherwise the default taken from the experiment data. */
 function kitValues(){
  const def=kitDef(),g=activeGroup(),r=kitCalc();
- return Object.fromEntries(def.sim.fields.map(([k,,,d])=>{if(Object.hasOwn(kitSim.edit||{},k))return [k,kitSim.edit[k]];const x=typeof d==='function'?d(g,project.spec,r):d;return [k,valid(x)?String(Number(x.toPrecision(5))):String(x)]}));
+ return Object.fromEntries(kitSimDef().fields.map(([k,,,d])=>{if(Object.hasOwn(kitSim.edit||{},k))return [k,kitSim.edit[k]];const x=typeof d==='function'?d(g,project.spec,r):d;return [k,valid(x)?String(Number(x.toPrecision(5))):String(x)]}));
 }
+addEventListener('message',e=>{
+ const f=E('kit-sim-frame'),mode=e.data?.lapDiffMode;if(!f||e.source!==f.contentWindow||!mode)return;
+ kitSim.mode=mode;if(valid(e.data.conc))(kitSim.edit??={}).C=String(e.data.conc);
+ E('kit-sim-fields').innerHTML=kitSimFields();kitSimOutput();
+});
 const kitNumbers=()=>Object.fromEntries(Object.entries(kitValues()).map(([k,x])=>[k,N(x)]));
 function kitSend3d(){
  const def=kitDef(),frame=E('kit-sim-frame');if(!frame||!def?.model3d)return;
@@ -142,9 +152,9 @@ addEventListener('message',e=>{const f=E('kit-sim-frame'),h=e.data?.lapKitHeight
 function kitSimOutput(){
  const def=kitDef(),g=activeGroup(),v=kitNumbers();
  kitSend3d();
- const out=Object.values(v).every(valid)?def.sim.run(v,g,kitCalc(),project.spec):null;
- if(!out){activePlot=null;E('kit-sim-output').innerHTML='<div class="empty">'+esc(def.sim.empty||'입력값과 실험 데이터를 확인하세요.')+'</div>';return}
- E('kit-sim-output').innerHTML='<div class="plot-grid"><figure>'+out.svg+'</figure><div class="plot-side"><h2>예측</h2>'+linTable(['항목','값'],out.rows.map(([l,x])=>linRow(esc(l),[esc(String(x))])))+'</div></div><p class="notice">'+esc(def.sim.note)+'</p>';
+ const sim=kitSimDef(),out=Object.values(v).every(valid)?sim.run(v,g,kitCalc(),project.spec):null;
+ if(!out){activePlot=null;E('kit-sim-output').innerHTML='<div class="empty">'+esc(sim.empty||'입력값과 실험 데이터를 확인하세요.')+'</div>';return}
+ E('kit-sim-output').innerHTML='<div class="plot-grid"><figure>'+out.svg+'</figure><div class="plot-side"><h2>예측</h2>'+linTable(['항목','값'],out.rows.map(([l,x])=>linRow(esc(l),[esc(String(x))])))+'</div></div><p class="notice">'+esc(sim.note)+'</p>';
 }
 
 /* ── 내보내기 파일 · 편집 ── */
