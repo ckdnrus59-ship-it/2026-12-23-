@@ -1,25 +1,91 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LAP MATE · 활성탄 흡착 3D 모형</title>
-<!-- 6주차 3D 구동 모델. LAP MATE의 시뮬레이터 화면이 iframe으로 불러오고 postMessage로 값을 보냅니다. -->
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LAP MATE · 활성탄에 의한 아세트산 흡착</title>
+<!--
+  6주차 활성탄 흡착 시뮬레이터 (단독 실행 + 플랫폼 연동).
+  - 3D 장치: 기존 LAP MATE 모듈(Canvas 2D 투영) 구조와 postMessage({lapAdsorb}) 규약을 유지합니다.
+  - 단독 실행: 아래 조작부의 값으로 평형·속도 모델(가정값)을 계산해 같은 lapAdsorb 형식으로 show()에 전달합니다.
+  - 플랫폼(iframe) 실행: 부모가 보내는 lapAdsorb 메시지만 사용하고 단독 실행용 조작부(.ext)는 숨깁니다.
+-->
 <style>
-*{box-sizing:border-box}html{color-scheme:light}body{margin:0;color:#202124;background:#fff;font:400 14px/1.57 "Noto Sans KR","Malgun Gothic",Arial,sans-serif;font-variant-numeric:tabular-nums}button,input{font:inherit;color:inherit}button{cursor:pointer;border:1px solid #DFE2E5;background:#fff;border-radius:6px;padding:5px 12px;line-height:20px;font-weight:500}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible{outline:2px solid #0057FF;outline-offset:2px}.seg[aria-pressed=true]{color:#fff;background:#202124;border-color:#202124}input[type=number]{border:1px solid #DFE2E5;border-radius:6px;padding:1px 4px;width:58px;text-align:center;appearance:textfield;-moz-appearance:textfield}input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{appearance:none;margin:0}
-.model-stage{display:grid;grid-template-columns:minmax(0,1fr) 210px;border:1px solid #DFE2E5;border-radius:6px;overflow:hidden;background:#f5f6f7}.model-view{position:relative;min-height:480px;overflow:hidden;background:linear-gradient(180deg,#fafbfc,#eff1f3)}#model{display:block;width:100%;height:480px;cursor:grab;touch-action:none}#model:active{cursor:grabbing}.view-top{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}.view-top button{pointer-events:auto;padding:4px 10px;font-size:13px}.view-buttons{display:flex;gap:6px;flex-wrap:wrap}.model-bottom{position:absolute;bottom:12px;left:16px;right:16px;display:flex;justify-content:space-between;gap:8px;pointer-events:none;font-size:12px;color:#42464D}
-.meter{background:#282a2e;color:#fff;padding:20px 16px;border-left:1px solid #474a4e}.meter-heading{font-size:13px;font-weight:600;margin:2px 0 8px}.ads-reading{border-bottom:1px solid #4b4e53;padding:12px 0}.ads-reading span{display:block;color:#d0d3d6;font-size:13px;margin-bottom:3px}.ads-reading strong{font-weight:600;font-size:22px;line-height:1.3}.ads-reading small{font-size:12px;color:#c2c5c8;font-weight:400;white-space:nowrap}.meter-note{font-size:11px;color:#bcbec3;text-align:center;margin:16px 0 0}
-.titrate-control{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin:10px 0 0;padding:10px 0;border-top:1px solid #DFE2E5}.titrate-control[hidden]{display:none}.titrate-control input[type=range]{width:min(180px,34vw);accent-color:#202124}#doseState{font-size:13px;font-weight:500}.good{color:#297652}.warning{color:#A62C27}.muted,.unit{color:#42464D}
-.model-caption{display:flex;justify-content:space-between;flex-wrap:wrap;font-size:12px;color:#42464D;padding:8px 0 4px;gap:5px 20px}
-@media(max-width:620px){.model-stage{grid-template-columns:1fr}.model-view{min-height:410px}#model{height:410px}.meter{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;padding:12px 16px;border-left:0}.meter-heading,.meter-note{grid-column:1/-1}.ads-reading strong{font-size:19px}}
+*{box-sizing:border-box}html{color-scheme:light}
+body{margin:0;color:#202124;background:#fff;font:400 14px/1.57 "Noto Sans KR","Malgun Gothic",Arial,sans-serif;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid #DFE2E5;background:#fff;border-radius:6px;padding:6px 12px;line-height:20px;font-weight:500}
+button:hover{border-color:#9aa0a6}button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #0057FF;outline-offset:2px}
+.seg[aria-pressed=true]{color:#fff;background:#202124;border-color:#202124}
+.num{border:1px solid #c5c9ce;border-radius:6px;padding:1px 4px;width:64px;height:30px;text-align:center;font-weight:600;appearance:textfield;-moz-appearance:textfield}
+input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{appearance:none;margin:0}
+.num.err{border-color:#A62C27;background:#fdf3f2}
+h1{font-size:20px;line-height:1.3;margin:0;font-weight:700}
+.wrap{max-width:900px;margin:0 auto;padding:16px 16px 36px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.card{border:1px solid #DFE2E5;border-radius:6px;overflow:hidden;background:#fff}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #DFE2E5;flex-wrap:wrap}
+.bar .grp{display:flex;gap:6px;flex-wrap:wrap}
+.bar button{padding:4px 12px;font-size:13px}
+.view{position:relative;background:#fff}
+#model{display:block;width:100%;height:480px;cursor:grab;touch-action:none}#model:active{cursor:grabbing}
+.vnote{position:absolute;left:14px;right:14px;bottom:8px;display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#42464D;pointer-events:none}
+.keyl{display:flex;gap:12px}.keyl i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#297652;margin-right:5px}.keyl b{display:inline-block;width:8px;height:8px;background:#202124;margin-right:5px}
+.rohead{display:flex;justify-content:space-between;padding:8px 12px 0;font-size:12px;color:#42464D;border-top:1px solid #DFE2E5}
+.readouts{display:grid;grid-template-columns:repeat(5,1fr);padding:2px 0 6px}
+.ro{padding:4px 12px;border-right:1px solid #DFE2E5;min-width:0}.ro:last-child{border-right:0}
+.ro span{display:block;font-size:12px;color:#42464D}
+.ro strong{font-size:22px;line-height:1.3;font-weight:700;letter-spacing:-.01em}.ro strong small{font-size:12px;font-weight:500;color:#42464D;margin-left:3px}
+.ctl{border-top:1px solid #DFE2E5;padding:10px 12px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.ctl[hidden]{display:none}
+.ctl .lab{font-size:13px;font-weight:600;min-width:64px}
+.ctl .grow{flex:1;min-width:140px}
+.ctl .tabs{display:flex;gap:6px;flex-wrap:wrap}.ctl .tabs button{padding:4px 10px;font-size:13px}
+.unit{color:#42464D;font-size:13px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;background:#d5d8dc;border-radius:2px;outline-offset:6px;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid #202124}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid #202124}
+#doseState{font-size:13px;font-weight:600}.good{color:#297652}.warning{color:#A62C27}.muted{color:#42464D}
+.status{font-size:13px;color:#42464D;padding:0 12px 10px}.status .ok{color:#297652;font-weight:600}.status .bad{color:#A62C27;font-weight:600}
+details{margin-top:12px;border-bottom:1px solid #DFE2E5;border-top:1px solid #DFE2E5}
+details>summary{cursor:pointer;list-style:none;padding:9px 0;font-weight:500;display:flex;justify-content:space-between}
+details>summary::-webkit-details-marker{display:none}details>summary::after{content:"+";color:#42464D}details[open]>summary::after{content:"−"}
+.crow{display:grid;grid-template-columns:200px minmax(100px,1fr) 78px 80px;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #DFE2E5}
+.crow .u{font-size:12px;color:#42464D;white-space:nowrap}
+.assume{font-size:12px;color:#42464D;line-height:1.7;padding:8px 0 12px;margin:0;border-top:1px solid #DFE2E5}
+.embedded .ext{display:none!important}
+.embedded .wrap{max-width:none;padding:0}
+@media(max-width:700px){#model{height:400px}.readouts{grid-template-columns:repeat(2,1fr)}.ro{border-right:0;border-bottom:1px solid #DFE2E5;padding:6px 12px}.ro:last-child{border-bottom:0}.ro strong{font-size:19px}
+ .crow{grid-template-columns:1fr 78px 64px;grid-template-areas:"l n u" "s s s"}.crow label{grid-area:l}.crow input[type=range]{grid-area:s}.crow .num{grid-area:n}.crow .u{grid-area:u}}
 </style></head><body>
-<div class="model-stage ads-stage">
- <div class="model-view" id="view"><canvas id="model" aria-label="회전 가능한 활성탄 아세트산 흡착 실험 장치"></canvas><div class="view-top"><div class="view-buttons"><button class="seg" data-stage="ads" aria-pressed="true">흡착</button><button class="seg" data-stage="filter" aria-pressed="false">감압 여과</button><button class="seg" data-stage="titrate" aria-pressed="false">적정</button></div><button id="cameraReset" title="기본 시점" aria-label="기본 시점">⌂</button></div>
- <div class="model-bottom"><span class="note" id="stageNote">평형 상태 · 모식도</span><span class="note">드래그 회전 · 휠 확대</span></div></div>
- <aside class="meter ads-meter"><div class="meter-heading">평형 모델값</div><div class="ads-reading"><span>실험 온도</span><strong id="readTemp">22.0 <small>°C</small></strong></div><div class="ads-reading"><span>초기 농도 C₀</span><strong id="readC0">—</strong></div><div class="ads-reading"><span>평형 농도 c</span><strong id="readCe">—</strong></div><div class="ads-reading"><span>흡착량 x/m</span><strong id="readQ">—</strong></div><div class="ads-reading"><span>예상 NaOH 소비량</span><strong id="readV">—</strong></div><p class="meter-note" id="readModel">Langmuir 모델</p></aside>
+<div class="wrap">
+<div class="head ext"><h1>활성탄에 의한 아세트산 흡착</h1><button id="restore">처음 상태로</button></div>
+<div class="card">
+ <div class="bar"><div class="grp"><button class="seg" data-stage="ads" aria-pressed="true">① 흡착</button><button class="seg" data-stage="filter" aria-pressed="false">② 감압 여과</button><button class="seg" data-stage="titrate" aria-pressed="false">③ 적정</button></div><button id="cameraReset" title="기본 시점" aria-label="기본 시점">⌂ 시점 초기화</button></div>
+ <div class="view" id="view"><canvas id="model" aria-label="회전 가능한 활성탄 아세트산 흡착 실험 장치"></canvas>
+  <div class="vnote"><span id="stageNote">모식도</span><span class="keyl" id="keyl"><span><i></i>아세트산(모식)</span><span><b></b>활성탄</span></span><span>드래그 회전 · 휠 확대</span></div></div>
+ <div class="rohead"><span id="meterHead">평형 모델값</span><span id="readModel">Langmuir 모델</span></div>
+ <div class="readouts">
+  <div class="ro"><span>실험 온도</span><strong id="readTemp">—</strong></div>
+  <div class="ro"><span>초기 농도 C₀</span><strong id="readC0">—</strong></div>
+  <div class="ro"><span id="lblCe">평형 농도 c</span><strong id="readCe">—</strong></div>
+  <div class="ro"><span>흡착량 x/m</span><strong id="readQ">—</strong></div>
+  <div class="ro"><span>예상 NaOH 소비량</span><strong id="readV">—</strong></div>
+ </div>
+ <div class="ctl ext" id="rowSol"><span class="lab">용액</span><div class="tabs" id="flTabs"></div><span class="lab" style="margin-left:6px">온도</span><div class="tabs"><button class="seg" data-t="20" aria-pressed="true">실온 20 °C</button><button class="seg" data-t="35" aria-pressed="false">35 °C 수조</button></div></div>
+ <div class="ctl ext" id="rowAds"><span class="lab">흡착 시간</span><button id="play" class="seg" aria-pressed="false" style="min-width:84px">▶ 재생</button><button id="rewind" title="처음으로">↺ 처음</button><input class="grow" id="tSlider" type="range" min="0" max="90" step="1" value="90" aria-label="흡착 시간"><input class="num" id="tNum" type="text" inputmode="decimal"><span class="unit">min</span></div>
+ <div class="ctl ext" id="rowFil" hidden><span class="lab">여과 진행</span><button id="playF" class="seg" aria-pressed="false" style="min-width:84px">▶ 재생</button><button id="rewindF" title="처음으로">↺ 처음</button><input class="grow" id="fSlider" type="range" min="0" max="100" step="1" value="0" aria-label="여과 진행률"><input class="num" id="fNum" type="text" inputmode="decimal"><span class="unit">%</span></div>
+ <div class="ctl" id="titrateControls" hidden><span class="lab">NaOH 주입</span><input class="grow" id="dose" type="range" min="0" max="50" step=".1" value="0" aria-label="NaOH 주입량"><input class="num" id="doseNum" type="number" min="0" max="50" step=".1" value="0"><span class="unit">mL</span><button id="endpoint">계산 종말점</button><span id="doseState" role="status"></span></div>
+ <div class="status ext" id="status"></div>
 </div>
-<div class="model-caption"><span>100 mL 삼각플라스크 · 50 mL 뷰렛</span><span>교육용 장치 모식도 · 물성 및 입자 크기 축척 아님</span></div>
-<div id="titrateControls" class="titrate-control" hidden><label for="dose">NaOH 주입량</label><input id="dose" type="range" min="0" max="50" step=".1" value="0"><input class="number" id="doseNum" type="number" min="0" max="50" step=".1" value="0"><span class="unit">mL</span><button id="endpoint">계산 종말점</button><span id="doseState" role="status"></span></div>
+<details class="ext"><summary>조건 · 모델 가정값</summary><div id="adv"></div>
+ <p class="assume">V = 50 mL, 적정 시료 10 mL, M = 60.05 g/mol. q<sub>max</sub>, K₂₀, ΔH, τ 는 교육용으로 가정한 값이며 실제 활성탄의 물성이나 실측값이 아닙니다. 흡착은 발열(ΔH &lt; 0)로 가정했고, 농도–시간 변화는 1차 속도식(90 min에 평형)으로 나타낸 모식 표현입니다. 장치와 분자는 축척이 아닌 교육용 모식도이며, 감압 여과의 정량 손실과 지시약 색 변화 시점은 계산하지 않습니다.</p></details>
+</div>
+
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
+const EMBEDDED=window.parent!==window;
+if(EMBEDDED)document.body.classList.add('embedded');
+/* ======================= 3D 장치 (Canvas 2D 투영) ======================= */
 const HOME={yaw:-.24,pitch:.27,zoom:1};
-let flasks=[],sample=0,T=NaN,stage='ads',state=null,dose=0,yaw=HOME.yaw,pitch=HOME.pitch,zoom=HOME.zoom,drag=null;
+let flasks=[],sample=0,T=NaN,stage='ads',state=null,dose=0,yaw=HOME.yaw,pitch=HOME.pitch,zoom=HOME.zoom,drag=null,clk=0,fprog=EMBEDDED?1:0;
 const fmt=x=>!Number.isFinite(x)?'—':x===0?'0':Math.abs(x)<.001||Math.abs(x)>=10000?x.toExponential(2):x.toFixed(Math.max(0,2-Math.floor(Math.log10(Math.abs(x)))));
 function syncDose(){$('dose').value=dose;$('doseNum').value=dose.toFixed(1)}
 function updateDose(){
@@ -28,53 +94,69 @@ function updateDose(){
  if(!ok){el.textContent='평형 농도를 계산할 수 없음';el.className='muted';return}
  const err=dose-end;el.textContent=end>50?'50 mL 뷰렛 1회 용량 초과':Math.abs(err)<.07?'계산 종말점':err<0?'종말점 전':'과적정';el.className=end>50||err>.07?'warning':Math.abs(err)<.07?'good':'muted';
 }
-function canvas(id){let el=$(id),w=el.clientWidth,h=el.clientHeight;if(w<5||h<5)return null;let d=Math.min(devicePixelRatio||1,2);let bw=Math.round(w*d),bh=Math.round(h*d);if(el.width!==bw||el.height!==bh){el.width=bw;el.height=bh}let c=el.getContext('2d');c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);return {c,w,h}}
+function canvas(id){const el=$(id),w=el.clientWidth,h=el.clientHeight;if(w<5||h<5)return null;const d=Math.min(devicePixelRatio||1,2);const bw=Math.round(w*d),bh=Math.round(h*d);if(el.width!==bw||el.height!==bh){el.width=bw;el.height=bh}const c=el.getContext('2d');if(!c)return null;c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);return {c,w,h}}
 function rgb(col){return [1,3,5].map(i=>parseInt(col.slice(i,i+2),16))}
 function shade(col,m,a=1){return 'rgba('+rgb(col).map(v=>Math.round(Math.min(255,v*m))).join(',')+','+a+')'}
 function drawModel(){
- const cn=canvas('model');if(!cn||!state)return;const {c,w,h}=cn,faces=[],lines=[],labels=[],grains=[];let layer=0;const s=state;
+ const cn=canvas('model');if(!cn||!state)return;const {c,w,h}=cn,faces=[],lines=[],labels=[],grains=[],dots=[],calls=[],dials=[];let layer=0;const s=state;
  const count=flasks.length,rows=count>6?2:1,perRow=Math.ceil(count/rows),GAP=1.73,span=Math.max(3,perRow)*GAP;
- let scale=Math.min(w/(stage==='ads'?span+1.3:8.1),h/(stage==='ads'?(rows===2?7.4:6.9):7.4))*zoom,ox=w*.5,oy=h*(stage==='ads'?.47:.51),cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
- function pr(p){const x=p[0]*cy-p[2]*sy,z=p[0]*sy+p[2]*cy,y=p[1]*cp-z*sp;return [ox+x*scale,oy-y*scale,p[1]*sp+z*cp]}
- function poly(pts,col,stroke=null){let p=pts.map(pr);faces.push({p,col,stroke,layer,z:p.reduce((a,b)=>a+b[2],0)/p.length})}
+ const tx=stage==='filter'?1.35:0,ty=stage==='filter'?-.75:0;
+ const scale=Math.min(w/(stage==='ads'?span+1.3:stage==='filter'?7.0:8.1),h/(stage==='ads'?(rows===2?7.4:6.9):stage==='filter'?5.6:7.4))*zoom,ox=w*.5,oy=h*(stage==='ads'?.47:stage==='filter'?.47:.51),cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ function pr(p){const X=p[0]-tx,Y=p[1]-ty,x=X*cy-p[2]*sy,z=X*sy+p[2]*cy,y=Y*cp-z*sp;return [ox+x*scale,oy-y*scale,Y*sp+z*cp]}
+ function poly(pts,col,stroke=null){const p=pts.map(pr);faces.push({p,col,stroke,layer,z:p.reduce((a,b)=>a+b[2],0)/p.length})}
  function line(a,b,col='#657079',width=1){lines.push({p:pr(a),q:pr(b),col,width})}
- function box(x,y,z,dx,dy,dz,col){let v=[];for(let i=0;i<8;i++)v.push([x+(i&1?1:-1)*dx/2,y+(i&2?1:-1)*dy/2,z+(i&4?1:-1)*dz/2]);for(const [ix,f] of [[[0,2,3,1],.83],[[4,5,7,6],1.06],[[0,4,6,2],.8],[[1,3,7,5],.94],[[2,6,7,3],1.16],[[0,1,5,4],.70]])poly(ix.map(i=>v[i]),shade(col,f),'rgba(66,70,77,.32)')}
+ function box(x,y,z,dx,dy,dz,col){const v=[];for(let i=0;i<8;i++)v.push([x+(i&1?1:-1)*dx/2,y+(i&2?1:-1)*dy/2,z+(i&4?1:-1)*dz/2]);for(const [ix,f] of [[[0,2,3,1],.83],[[4,5,7,6],1.06],[[0,4,6,2],.8],[[1,3,7,5],.94],[[2,6,7,3],1.16],[[0,1,5,4],.70]])poly(ix.map(i=>v[i]),shade(col,f),'rgba(66,70,77,.32)')}
  function lathe(x,z,profile,col,alpha=1,cap=true,n=28){const rings=profile.map(([y,r])=>Array.from({length:n},(_,i)=>[x+r*Math.cos(i/n*2*Math.PI),y,z+r*Math.sin(i/n*2*Math.PI)]));
- for(let j=0;j<rings.length-1;j++)for(let i=0;i<n;i++){const k=(i+1)%n,lit=.80+.26*(.5+.5*Math.cos(i/n*2*Math.PI-.6));poly([rings[j][i],rings[j][k],rings[j+1][k],rings[j+1][i]],shade(col,lit,alpha))}
- if(cap){poly(rings[0],shade(col,.8,alpha));poly(rings.at(-1),shade(col,1.07,alpha),'rgba(85,95,100,.35)')}
- return rings;
+  for(let j=0;j<rings.length-1;j++)for(let i=0;i<n;i++){const k=(i+1)%n,lit=.80+.26*(.5+.5*Math.cos(i/n*2*Math.PI-.6));poly([rings[j][i],rings[j][k],rings[j+1][k],rings[j+1][i]],shade(col,lit,alpha))}
+  if(cap){poly(rings[0],shade(col,.8,alpha));poly(rings[rings.length-1],shade(col,1.07,alpha),'rgba(85,95,100,.35)')}
+  return rings}
+ /* 경로를 따르는 관(호스·유리관). 단면 프레임: u=(0,0,1), v=d×u */
+ function tube(pts,r,col,alpha=1,n=12){
+  const rings=pts.map((p,i)=>{const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)];let d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]];const L=Math.hypot(d[0],d[1],d[2])||1;d=d.map(v=>v/L);
+   const u=[0,0,1],v=[d[1]*u[2]-d[2]*u[1],d[2]*u[0]-d[0]*u[2],d[0]*u[1]-d[1]*u[0]];
+   return Array.from({length:n},(_,k)=>{const t=k/n*2*Math.PI,cu=Math.cos(t)*r,cv=Math.sin(t)*r;return [p[0]+u[0]*cu+v[0]*cv,p[1]+u[1]*cu+v[1]*cv,p[2]+u[2]*cu+v[2]*cv]})});
+  for(let j=0;j<rings.length-1;j++)for(let k=0;k<n;k++){const k1=(k+1)%n,lit=.72+.34*(.5+.5*Math.cos(k/n*2*Math.PI-.7));poly([rings[j][k],rings[j][k1],rings[j+1][k1],rings[j+1][k]],shade(col,lit,alpha))}
  }
- function ring(x,y,z,r,col,width=.85,n=36){for(let i=0;i<n;i++){let a=i/n*2*Math.PI,b=(i+1)/n*2*Math.PI;line([x+r*Math.cos(a),y,z+r*Math.sin(a)],[x+r*Math.cos(b),y,z+r*Math.sin(b)],col,width)}}
+ const bez=(p0,p1,p2,p3,K)=>Array.from({length:K+1},(_,i)=>{const t=i/K,m=1-t;return [0,1,2].map(a=>m*m*m*p0[a]+3*m*m*t*p1[a]+3*m*t*t*p2[a]+t*t*t*p3[a])});
+ function ring(x,y,z,r,col,width=.85,n=36){for(let i=0;i<n;i++){const a=i/n*2*Math.PI,b=(i+1)/n*2*Math.PI;line([x+r*Math.cos(a),y,z+r*Math.sin(a)],[x+r*Math.cos(b),y,z+r*Math.sin(b)],col,width)}}
  function label(pos,text,bold=false){labels.push({p:pr(pos),text,bold})}
+ function callout(pos,text,dx,dy){calls.push({p:pr(pos),text,dx,dy})}
+ const rnd=i=>{const v=Math.sin(i*12.9898+4.1)*43758.5453;return v-Math.floor(v)};
  const floor=stage==='ads'?-1.5:-2.65;
- // 3D world-space floor grid; projected with the same orbit and zoom as the apparatus.
- c.save();c.lineWidth=.7;
- const gridSize=stage==='ads'?Math.max(9,Math.ceil(span/1.1)+2):7;
- for(let i=-gridSize;i<=gridSize;i++){
-   for(const [a,b] of [[[i*.55,floor,-gridSize*.55],[i*.55,floor,gridSize*.55]], [[-gridSize*.55,floor,i*.55],[gridSize*.55,floor,i*.55]]]){
-    let p=pr(a),q=pr(b);c.strokeStyle=i%5===0?'#bcc1c7':'#d7dade';c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1]);c.stroke()
-   }
- }
- c.restore();
+ /* 실험대: 연한 회색 평면 하나 (격자 없음) */
+ if(stage==='ads')box(0,floor-.07,0,perRow*GAP+1.3,.14,rows===2?5.9:3.4,'#eceef0');
+ else if(stage==='filter')box(1.35,floor-.07,0,7.4,.14,3.0,'#eceef0');
+ else box(-.4,floor-.07,0,6.4,.14,3.2,'#eceef0');
  function flask(x,z,y,r,fill,carbon,stopper=true,selected=false){
-  let p=[[y,.86*r],[y+.09*r,r],[y+.24*r,r],[y+1.95*r,.29*r],[y+2.53*r,.29*r],[y+2.60*r,.35*r]]; 
+  const p=[[y,.86*r],[y+.09*r,r],[y+.24*r,r],[y+1.95*r,.29*r],[y+2.53*r,.29*r],[y+2.60*r,.35*r]];
   const level=y+(.20+1.03*fill)*r,levelR=r*(1-.71*Math.max(0,(level-y-.24*r)/(1.71*r)));
-  if(fill>0)lathe(x,z,[[y+.08*r,.82*r],[y+.22*r,.94*r],[level,levelR*.96]],carbon?'#9fc9e3':'#a9bbc3',carbon?.42:.62,true);
+  if(fill>0)lathe(x,z,[[y+.08*r,.82*r],[y+.22*r,.94*r],[level,levelR*.96]],carbon?'#9fc9e3':'#a9c3d2',carbon?.42:.62,true);
   if(fill>0&&carbon)activatedCarbon(x,z,y,r,level,levelR);
   lathe(x,z,p,'#c8d7dc',.17,false);ring(x,y+.12*r,z,r,'#8c9ba3');ring(x,y+2.6*r,z,.35*r,'#7e8c95',1.25);
   for(let i=0;i<3;i++)line([x+.25*r,y+(1.15+i*.20)*r,z+(.68-i*.09)*r],[x+.52*r,y+(1.15+i*.20)*r,z+(.62-i*.10)*r],'#aeb9c0',.8);
   if(stopper)lathe(x,z,[[y+2.57*r,.29*r],[y+2.77*r,.37*r],[y+2.86*r,.36*r]],'#b5b7bb',1,true);
   if(selected){ring(x,y+.01,z,r*1.13,'#202124',2)}
+  return {level,levelR}
  }
- /* Activated carbon: a settled bed plus grains, so it reads as a solid inside a clear solution. */
  function activatedCarbon(x,z,y,r,level,levelR){
   lathe(x,z,[[y+.09*r,.80*r],[y+.20*r,.89*r],[y+.27*r,.88*r]],'#2b2e31',1,true);
-  const rnd=i=>{const v=Math.sin(i*12.9898+4.1)*43758.5453;return v-Math.floor(v)};
   for(let i=0;i<70;i++){
    const heap=i<52,a=rnd(i)*2*Math.PI,d=Math.sqrt(rnd(i+100))*(heap?.82*r:levelR*.72);
-   const h=heap?y+(.27+.17*rnd(i+200)*(1-d/r))*r:y+.45*r+rnd(i+200)*Math.max(0,level-y-.53*r);
-   grains.push({p:pr([x+d*Math.cos(a),h,z+d*Math.sin(a)]),size:(heap?.052:.03)*r,col:i%3?'#25282b':'#4a4f54'});
+   const hh=heap?y+(.27+.17*rnd(i+200)*(1-d/r))*r:y+.45*r+rnd(i+200)*Math.max(0,level-y-.53*r);
+   grains.push({p:pr([x+d*Math.cos(a),hh,z+d*Math.sin(a)]),size:(heap?.052:.03)*r,col:i%3?'#25282b':'#4a4f54'});
   }
+ }
+ /* 아세트산 분자(모식): 농도에 비례한 입자 수 */
+ function molecules(i,x,z,y,r,info){
+  const c0=flasks[i],cur=s.cs?s.cs[i]:null;if(cur==null||!(c0>0))return;
+  const tot=Math.round(c0*80)+4,free=Math.max(0,Math.min(tot,Math.round(tot*cur/c0))),ads=tot-free,seed=i*977;
+  for(let j=0;j<free;j++){
+   const sd=seed+j*3.7,a=rnd(sd)*2*Math.PI+.35*Math.sin(clk*.45+sd),d=Math.sqrt(rnd(sd+1))*info.levelR*.68;
+   const hh=y+.52*r+rnd(sd+2)*Math.max(.05,info.level-y-.68*r)+.035*Math.sin(clk*.6+sd*1.3);
+   dots.push({p:pr([x+d*Math.cos(a),hh,z+d*Math.sin(a)]),size:.045*r,ads:false})}
+  for(let j=0;j<ads;j++){
+   const sd=seed+500+j*5.3,a=rnd(sd)*2*Math.PI,d=Math.sqrt(rnd(sd+1))*.78*r,hh=y+(.30+.17*rnd(sd+2)*(1-d/r))*r+.05*r;
+   dots.push({p:pr([x+d*Math.cos(a),hh,z+d*Math.sin(a)]),size:.04*r,ads:true})}
  }
  function beaker(x,z,y,r,fill,col){
   lathe(x,z,[[y+.035,r*.91],[y+fill,r*.93]],col,.78,true);
@@ -86,7 +168,6 @@ function drawModel(){
   const r=.73,bath=T>=30,deep=rows===2?4.75:2.55,width=perRow*GAP+.12,half=width/2;
   if(bath){
    layer=-1;
-   /* water bath: steel tank and pale water */
    box(0,floor+.18,0,width,.32,deep,'#a7adb2');
    box(0,floor+.44,-deep/2+.06,width,.53,.12,'#c4c8cb');box(-half+.06,floor+.44,0,.12,.53,deep,'#c4c8cb');box(half-.06,floor+.44,0,.12,.53,deep,'#c4c8cb');box(0,floor+.31,deep/2-.06,width,.28,.12,'#b9c0c4');
    poly([[-half+.16,floor+.48,-deep/2+.17],[half-.16,floor+.48,-deep/2+.17],[half-.16,floor+.48,deep/2-.17],[-half+.16,floor+.48,deep/2-.17]],'rgba(180,191,199,.27)');
@@ -94,25 +175,52 @@ function drawModel(){
   }
   flasks.forEach((c0,i)=>{
    const row=Math.floor(i/perRow),inRow=row<rows-1?perRow:count-perRow*row,x=(i-perRow*row-(inRow-1)/2)*GAP,z=rows===2?(row?1.1:-1.1):0,is=i===sample;
-   flask(x,z,floor+.035+(bath?.32:0),r,is?Math.min(1,s.V/80):.625,true,true,is);
-   /* front row labels sit below so they do not cover the back row */
+   const y0=floor+.035+(bath?.32:0),info=flask(x,z,y0,r,is?Math.min(1,s.V/80):.625,true,true,is);
+   molecules(i,x,z,y0,r,info);
    const below=rows===2&&row===1;
    label([x,below?floor-.1:floor+(bath?3.0:2.6),below?z+.9:z],(i+1)+'번 · '+Number(c0.toFixed(3))+' M',is);
   });
   label([0,floor-(rows===2?.7:.06),deep/2+.35],(bath?T+' °C 항온수조':(Number.isFinite(T)?T+' °C · 실온':'실온')));
-  $('stageNote').textContent='90분 방치 후 평형 가정 · 실시간 속도 모델 아님';
+  $('stageNote').textContent=s.cs?('t = '+s.t.toFixed(0)+' min · 속도는 교육용 가정'):'90분 방치 후 평형 가정 · 모식도';
  }else if(stage==='filter'){
-  const y=floor+.12;
-  flask(-.5,0,y,.89,.47,false,false,true); // side-arm vacuum flask
-  // neck and side arm, funnel, solid filter cake
-  lathe(-.5,0,[[y+2.20,.23],[y+2.42,.23]],'#9aa5ad',1,true);
-  lathe(-.5,0,[[y+2.40,.18],[y+2.82,.18],[y+2.86,.67],[y+3.55,.67]],'#e5e6e5',1,false);
-  lathe(-.5,0,[[y+3.13,.62],[y+3.24,.62]],'#33373b',1,true);ring(-.5,y+3.55,0,.67,'#9da1a6',1.5);
-  line([-.17,y+1.62,0],[1.0,y+1.62,0],'#89989e',5);line([1,y+1.62,0],[1.55,y+1.02,0],'#89989e',5);line([1.55,y+1.02,0],[2.0,y+.61,0],'#89989e',5);
-  box(2.45,y+.48,0,1.4,.93,1.15,'#6d747b');box(2.45,y+.97,0,1.44,.1,1.18,'#a1a6ab');
-  box(2.68,y+.49,.61,.45,.25,.06,'#30343a');label([2.45,y+1.15,0],'감압 펌프');
-  label([-.5,y+3.88,0],'뷰흐너 깔때기 · 활성탄');label([-.5,y+.54,1.1],'여과액');
-  $('stageNote').textContent='활성탄과 여과액 분리 · 정량적 손실 미포함';
+  /* 감압 여과: 여과 플라스크(옆관) + 고무 어댑터 + 뷰흐너 깔때기 + 진공 호스 + 진공 펌프 */
+  const p=fprog,r=.89,fx=-.7,y=floor+.12;
+  const yA=y+2.80*r;
+  flask(fx,0,y,r,p*.46,false,false,false);
+  const ya=y+1.98;
+  tube([[fx+.18,ya,0],[fx+.62,ya+.03,0]],.07,'#c8d7dc',.5,10);
+  tube([[fx+.62,ya+.03,0],[fx+.98,ya+.05,0]],.10,'#8e99a1',1,12);
+  lathe(fx,0,[[y+2.28*r,.25],[y+2.60*r,.33],[y+2.62*r,.46],[yA,.46]],'#2e3236',1,true);
+  lathe(fx,0,[[y+1.62*r,.095],[yA+.14,.095]],'#e9eaea',.9,false,16);
+  const yP=yA+.46;
+  lathe(fx,0,[[yA+.14,.095],[yP,.66]],'#e6ecef',.55,false);
+  lathe(fx,0,[[yP,.80],[yP+.62,.82]],'#dfe6ea',.26,false);
+  lathe(fx,0,[[yP,.78],[yP+.02,.78]],'#f2f3f1',1,true);
+  for(let k=0;k<16;k++){const a=rnd(k+9)*6.283,d=Math.sqrt(rnd(k+31))*.62;grains.push({p:pr([fx+d*Math.cos(a),yP+.03,d*Math.sin(a)]),size:.014,col:'#8d949a'})}
+  lathe(fx,0,[[yP+.03,.76],[yP+.035,.76]],'#ffffff',1,true);
+  lathe(fx,0,[[yP+.035,.74],[yP+.115,.74]],'#25282b',1,true);
+  const hl=(1-p)*.42;if(hl>.01)lathe(fx,0,[[yP+.115,.75],[yP+.115+hl,.78]],'#b4c0c7',.55,true);
+  ring(fx,yP+.62,0,.82,'#9aa7ae',1.3);
+  if(p>0&&p<.999){const tipY=y+1.62*r,surf=y+(.20+1.03*p*.46)*r,ph=(clk*.8)%1;
+   dots.push({p:pr([fx,tipY-ph*(tipY-surf-.05),0]),size:.045,ads:false,col:'#4f8fb5'})}
+  const px=3.55,py=y;
+  box(px,py+.43,0,1.55,.86,1.2,'#d7dbde');box(px,py+.88,0,1.5,.05,1.16,'#c3c8cc');
+  lathe(px-.35,0,[[py+.9,.34],[py+1.28,.34]],'#7f868d',1,true);lathe(px-.35,0,[[py+1.28,.22],[py+1.38,.22]],'#555b61',1,true);
+  lathe(px+.35,0,[[py+.9,.20],[py+1.05,.20]],'#555b61',1,true);
+  box(px+.55,py+.2,.605,.3,.14,.03,'#30343a');
+  dials.push({p:pr([px-.1,py+.5,.62]),r:.26*scale,f:(p>0&&p<.999)?1:0});
+  tube([[px-.76,py+.52,0],[px-.98,py+.52,0]],.11,'#7f868d',1,12);
+  const P0=[fx+.98,ya+.05,0],P3=[px-.98,py+.52,0];
+  const hose=bez(P0,[P0[0]+1.0,P0[1]+.32,0],[P3[0]-.9,P3[1]+1.0,0],P3,26);
+  tube(hose,.085,'#4a5058',1,12);
+  callout([fx-.82,y+.9,.3],'여과 플라스크',-70,6);
+  callout([fx-.46,yA+.05,.1],'고무 어댑터',-70,-4);
+  callout([fx-.7,yP+.5,.2],'뷰흐너 깔때기',-62,-12);
+  callout([fx+.3,yP+.08,.55],'여과지 · 활성탄',74,-26);
+  callout(hose[13],'진공 호스',30,-52);
+  callout([px+.2,py+.9,.4],'진공 펌프',46,-22);
+  if(p>0)callout([fx+.35,y+(.20+1.03*p*.46)*r,.5],'여과액',84,-8);
+  $('stageNote').textContent=p>=.999?'여과 완료 · 활성탄은 깔때기에 남음':p>0?'감압 여과 중 · 정량적 손실은 계산하지 않음':'여과 전 · 현탁액이 깔때기에 담겨 있음';
  }else{
   const y=floor+.1,x=-.42;
   box(-1.52,y+.08,0,2.5,.16,1.5,'#a3a8ad');lathe(-1.8,.22,[[y+.16,.065],[y+4.75,.065]],'#9da3a8');
@@ -121,37 +229,124 @@ function drawModel(){
   lathe(x,0,[[bottom,.115],[top,.115]],'#c1d3db',.24,false);
   const remain=50-dose;
   if(remain>0)lathe(x,0,[[bottom,.093],[bottom+(top-bottom)*remain/50,.093]],'#a9bcc9',.78,true);
-  ring(x,top,0,.115,'#83939d',1);for(let i=0;i<=25;i++){let yy=top-(top-bottom)*i/25;line([x+.05,yy,.106],[x+(i%5===0?.23:.16),yy,.106],'#66727a',i%5===0?1.1:.65)}
+  ring(x,top,0,.115,'#83939d',1);for(let i=0;i<=25;i++){const yy=top-(top-bottom)*i/25;line([x+.05,yy,.106],[x+(i%5===0?.23:.16),yy,.106],'#66727a',i%5===0?1.1:.65)}
   lathe(x,0,[[bottom-.17,.085],[bottom,.085]],'#c7cdd0');box(x,bottom-.08,0,.44,.115,.13,'#9aa0a6');
   lathe(x,0,[[bottom-.58,.025],[bottom-.18,.047]],'#d5dfe2',.75,true);
-  let endpoint=Number.isFinite(s.endpoint)?s.endpoint:99, col=dose>endpoint+.07?'#c76c9f':dose>=endpoint-.07&&dose>0?'#e3bad4':'#c0d2d9';
+  const endpoint=Number.isFinite(s.endpoint)?s.endpoint:99,col=dose>endpoint+.07?'#c76c9f':dose>=endpoint-.07&&dose>0?'#e3bad4':'#c0d2d9';
   beaker(x,0,y+.24,.88,Math.min(1.10,.26+(20+dose)/100*.85),col);
   label([x,top+.27,0],'50 mL 뷰렛');label([x+2.05,y+.7,.15],'시료 10 mL + 물 10 mL');
   $('stageNote').textContent='산-염기 몰수 기준 · 지시약 색은 개념적 표현';
  }
- faces.sort((a,b)=>a.layer-b.layer||a.z-b.z);for(const f of faces){c.beginPath();f.p.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();c.fillStyle=f.col;c.fill();if(f.stroke){c.strokeStyle=f.stroke;c.lineWidth=.65;c.stroke()}}
+ faces.sort((a,b)=>a.layer-b.layer||a.z-b.z);
+ for(const f of faces){c.beginPath();f.p.forEach((q,i)=>i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]));c.closePath();c.fillStyle=f.col;c.fill();if(f.stroke){c.strokeStyle=f.stroke;c.lineWidth=.65;c.stroke()}}
  for(const d of grains){c.beginPath();c.arc(d.p[0],d.p[1],Math.max(1,d.size*scale),0,2*Math.PI);c.fillStyle=d.col;c.fill()}
+ for(const d of dots){c.beginPath();c.arc(d.p[0],d.p[1],Math.max(1.6,d.size*scale),0,2*Math.PI);c.fillStyle=d.col||'#297652';c.fill();if(d.ads){c.strokeStyle='#fff';c.lineWidth=.9;c.stroke()}}
  for(const l of lines){c.beginPath();c.moveTo(l.p[0],l.p[1]);c.lineTo(l.q[0],l.q[1]);c.strokeStyle=l.col;c.lineWidth=l.width;c.stroke()}
- // Screen-stable labels.
- for(const l of labels){const x=l.p[0],y=l.p[1];if(x<35||x>w-35||y<48||y>h-40)continue;c.font=(l.bold?'700 ':'500 ')+(w<560?11:12)+'px "Noto Sans KR",sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#202124';c.fillText(l.text,x,y)}
+ /* 압력계: 화면을 향한 원형 다이얼, 진공이 걸리면 바늘이 오른쪽으로 */
+ for(const d of dials){const [x,y]=d.p;c.beginPath();c.arc(x,y,d.r,0,6.283);c.fillStyle='#fff';c.fill();c.strokeStyle='#5d646b';c.lineWidth=1.2;c.stroke();
+  for(let k=0;k<=8;k++){const a=(-225+k*33.75)*Math.PI/180,r1=d.r*.78,r2=d.r*.92;c.beginPath();c.moveTo(x+Math.cos(a)*r1,y+Math.sin(a)*r1);c.lineTo(x+Math.cos(a)*r2,y+Math.sin(a)*r2);c.strokeStyle='#8c9198';c.lineWidth=.8;c.stroke()}
+  const a=(-225+(.15+.7*d.f)*270)*Math.PI/180;c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(a)*d.r*.72,y+Math.sin(a)*d.r*.72);c.strokeStyle='#A62C27';c.lineWidth=1.4;c.stroke();c.beginPath();c.arc(x,y,2,0,6.283);c.fillStyle='#202124';c.fill()}
+ c.font='500 12px "Noto Sans KR",sans-serif';c.textBaseline='middle';
+ for(const k of calls){const x=k.p[0],y=k.p[1],ex=x+k.dx,ey=y+k.dy;c.strokeStyle='#8c9198';c.lineWidth=.75;c.beginPath();c.moveTo(x,y);c.lineTo(ex,ey);c.stroke();c.beginPath();c.arc(x,y,1.8,0,6.283);c.fillStyle='#8c9198';c.fill();
+  c.fillStyle='#202124';c.textAlign=k.dx<0?'right':'left';c.fillText(k.text,ex+(k.dx<0?-4:4),ey)}
+ for(const l of labels){const x=l.p[0],y=l.p[1];if(x<35||x>w-35||y<20||y>h-30)continue;c.font=(l.bold?'700 ':'500 ')+(w<560?11:12)+'px "Noto Sans KR",sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#202124';c.fillText(l.text,x,y)}
 }
-const cv=$('model');cv.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag.x)*.009;pitch=Math.max(.07,Math.min(.92,pitch+(e.clientY-drag.y)*.008));drag={x:e.clientX,y:e.clientY};drawModel()};cv.onpointerup=cv.onpointercancel=()=>drag=null;
+const cv=$('model');cv.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag.x)*.009;pitch=Math.max(.07,Math.min(.92,pitch+(e.clientY-drag.y)*.008));drag={x:e.clientX,y:e.clientY};drawModel()};
+cv.onpointerup=cv.onpointercancel=()=>drag=null;
 cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.60,Math.min(1.8,zoom*Math.exp(-e.deltaY*.001)));drawModel()},{passive:false});
 $('cameraReset').onclick=()=>{yaw=-.24;pitch=.27;zoom=1;drawModel()};
-document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>{stage=b.dataset.stage;document.querySelectorAll('[data-stage]').forEach(el=>el.setAttribute('aria-pressed',String(el===b)));$('titrateControls').hidden=stage!=='titrate';({yaw,pitch,zoom}=HOME);drawModel();updateDose()});
+document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>{stage=b.dataset.stage;document.querySelectorAll('[data-stage]').forEach(el=>el.setAttribute('aria-pressed',String(el===b)));
+ $('titrateControls').hidden=stage!=='titrate';$('rowAds').hidden=stage!=='ads';$('rowFil').hidden=stage!=='filter';$('keyl').style.visibility=stage==='ads'?'visible':'hidden';
+ ({yaw,pitch,zoom}=HOME);if(!EMBEDDED)build();else{drawModel();updateDose()}});
 $('dose').oninput=e=>{dose=+e.target.value;syncDose();updateDose();drawModel()};
 $('doseNum').oninput=e=>{const v=e.target.valueAsNumber;if(Number.isFinite(v)&&v>=0&&v<=50){dose=v;$('dose').value=v;updateDose();drawModel()}};
 $('endpoint').onclick=()=>{if(!state||!Number.isFinite(state.endpoint))return;dose=Math.min(50,state.endpoint);syncDose();updateDose();drawModel()};
+/* 표시값 갱신 (lapAdsorb 형식: flasks, pick, temp, V, c0, ce, q, endpoint, model, [t, cs]) */
 function show(d){
  if(d.pick!==sample||(state&&d.c0!==state.c0)){dose=0;syncDose()}
  flasks=d.flasks;sample=d.pick;T=d.temp;state=d;
- $('readTemp').innerHTML=(Number.isFinite(T)?T.toFixed(1):'—')+' <small>°C</small>';
- for(const [id,v,unit] of [['readC0',d.c0,'mol/L'],['readCe',d.ce,'mol/L'],['readQ',d.q,'g/g'],['readV',d.endpoint,'mL']])$(id).innerHTML=fmt(v)+' <small>'+unit+'</small>';
+ const set=(id,v,unit)=>{$(id).innerHTML=fmt(v)+'<small>'+unit+'</small>'};
+ $('readTemp').innerHTML=(Number.isFinite(T)?T.toFixed(1):'—')+'<small>°C</small>';
+ set('readC0',d.c0,'mol/L');set('readCe',d.ce,'mol/L');set('readQ',d.q,'g/g');set('readV',d.endpoint,'mL');
  $('readModel').textContent=d.model;
+ if(d.t!=null){$('meterHead').textContent='t = '+d.t.toFixed(0)+' min 모델값';$('lblCe').textContent='현재 농도 c'}else{$('meterHead').textContent='평형 모델값';$('lblCe').textContent='평형 농도 c'}
  drawModel();updateDose();
 }
 addEventListener('message',e=>{if(e.source===parent&&e.data?.lapAdsorb)show(e.data.lapAdsorb)});
 addEventListener('resize',drawModel);
 new ResizeObserver(()=>parent.postMessage({lapAdsorbHeight:document.body.offsetHeight},'*')).observe(document.body);
 syncDose();
-</script></body></html>
+
+/* ======================= 단독 실행: 계산 모델 + 조작부 ======================= */
+const M_AA=60.05, V_SOL=0.05, V_SAMP=10, R_GAS=8.314;
+const C0S=[.5,.4,.3,.2,.1,.05];
+const DEFAULT={sel:0,T:20,m:1.0,CN:.194,qmax:.26,K20:14,dH:-20,tau:20,t:90};
+let P={...DEFAULT};
+const CTRL=[
+ {id:'m',label:'활성탄 질량 m',unit:'g',min:.5,max:2,step:.1,dec:1},
+ {id:'CN',label:'NaOH 농도 C_NaOH',unit:'mol/L',min:.1,max:.3,step:.001,dec:3},
+ {id:'qmax',label:'최대 흡착량 q_max (가정)',unit:'g/g',min:.1,max:.5,step:.01,dec:2},
+ {id:'K20',label:'흡착 평형상수 K₂₀ (가정)',unit:'L/mol',min:2,max:50,step:.5,dec:1},
+ {id:'dH',label:'흡착열 ΔH (가정)',unit:'kJ/mol',min:-50,max:0,step:1,dec:0},
+ {id:'tau',label:'평형 도달 시간상수 τ (가정)',unit:'min',min:5,max:60,step:1,dec:0}
+];
+const Kof=(T,p=P)=>p.K20*Math.exp(-(p.dH*1000)/R_GAS*(1/(T+273.15)-1/293.15));
+const qeq=(c,T,p=P)=>{const K=Kof(T,p);return p.qmax*K*c/(1+K*c)};
+function ceq(c0,T,p=P){let lo=0,hi=c0;for(let i=0;i<70;i++){const c=(lo+hi)/2;if(c0-c-qeq(c,T,p)*p.m/(M_AA*V_SOL)>0)lo=c;else hi=c}return (lo+hi)/2}
+const cAt=(c0,ce,t,p=P)=>c0-(c0-ce)*(1-Math.exp(-t/p.tau))/(1-Math.exp(-90/p.tau));
+const vNaOH=(c,p=P)=>c*V_SAMP/p.CN;
+let playing=false,playingF=false,lastTs=null;
+
+function build(){
+ const ces=C0S.map(c0=>ceq(c0,P.T)),useT=stage==='ads'?P.t:90;
+ const cs=C0S.map((c0,i)=>cAt(c0,ces[i],useT)),i=P.sel,ce=cs[i],x=(C0S[i]-ce)*V_SOL*M_AA,q=x/P.m;
+ const d={flasks:C0S.slice(),pick:i,temp:P.T,V:50,c0:C0S[i],ce,q,endpoint:vNaOH(ce),model:'Langmuir 모델 · 가정 파라미터'};
+ if(stage==='ads'){d.t=P.t;d.cs=cs}
+ show(d);
+ $('status').innerHTML=vNaOH(Math.max(...cs))>50?'<span class="bad">경고</span> 일부 용액의 예상 NaOH 소비량이 50 mL를 넘습니다. NaOH 농도를 높이세요.':'<span class="ok">정상</span> 가정값 기반 예측이며 실측값이 아닙니다.';
+}
+$('flTabs').innerHTML=C0S.map((c,i)=>`<button class="seg" data-i="${i}" aria-pressed="${i===0}">${i+1}번 · ${c} M</button>`).join('');
+$('flTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{P.sel=+b.dataset.i;syncTabs();dose=0;syncDose();build()});
+document.querySelectorAll('#rowSol [data-t]').forEach(b=>b.onclick=()=>{P.T=+b.dataset.t;syncTabs();dose=0;syncDose();build()});
+function syncTabs(){$('flTabs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.i===P.sel)));document.querySelectorAll('#rowSol [data-t]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.t===P.T)))}
+CTRL.forEach(c=>{
+ const row=document.createElement('div');row.className='crow';
+ row.innerHTML=`<label for="n_${c.id}">${c.label}</label><input type="range" id="r_${c.id}" min="${c.min}" max="${c.max}" step="${c.step}" aria-label="${c.label}"><input class="num" id="n_${c.id}" type="text" inputmode="decimal"><span class="u">${c.unit}</span>`;
+ $('adv').appendChild(row);const r=$('r_'+c.id),n=$('n_'+c.id);
+ r.oninput=()=>{P[c.id]=+r.value;n.classList.remove('err');n.value=(+r.value).toFixed(c.dec);build()};
+ n.onfocus=()=>n.select();n.onpointerup=e=>e.preventDefault();
+ const commit=()=>{const v=parseFloat(n.value.replace(',','.'));if(!Number.isFinite(v)||v<c.min||v>c.max){n.classList.add('err');n.title=`${c.min} ~ ${c.max} ${c.unit} 범위로 입력하세요`;return}
+  n.classList.remove('err');n.title='';P[c.id]=v;r.value=v;n.value=v.toFixed(c.dec);build()};
+ n.onchange=commit;n.onkeydown=e=>{if(e.key==='Enter'){commit();n.select()}};
+});
+function syncInputs(){CTRL.forEach(c=>{$('r_'+c.id).value=P[c.id];const n=$('n_'+c.id);n.value=(+P[c.id]).toFixed(c.dec);n.classList.remove('err')});setT(P.t);setF(fprog)}
+function setT(t){P.t=Math.max(0,Math.min(90,t));$('tSlider').value=P.t;if(document.activeElement!==$('tNum'))$('tNum').value=P.t.toFixed(0)}
+function setF(f){fprog=Math.max(0,Math.min(1,f));$('fSlider').value=fprog*100;if(document.activeElement!==$('fNum'))$('fNum').value=(fprog*100).toFixed(0)}
+function syncPlay(){for(const [id,on] of [['play',playing],['playF',playingF]]){$(id).setAttribute('aria-pressed',String(on));$(id).textContent=on?'⏸ 일시정지':'▶ 재생'}}
+$('tSlider').oninput=e=>{playing=false;syncPlay();setT(+e.target.value);build()};
+$('fSlider').oninput=e=>{playingF=false;syncPlay();setF(+e.target.value/100);build()};
+for(const [id,lo,hi,fn] of [['tNum',0,90,v=>setT(v)],['fNum',0,100,v=>setF(v/100)]]){
+ const el=$(id);el.onfocus=()=>el.select();
+ el.onchange=()=>{const v=parseFloat(el.value.replace(',','.'));if(!Number.isFinite(v)||v<lo||v>hi){el.classList.add('err');el.title=lo+' ~ '+hi;return}el.classList.remove('err');playing=playingF=false;syncPlay();fn(v);build()};
+ el.onkeydown=e=>{if(e.key==='Enter'){el.onchange();el.select()}};
+}
+$('play').onclick=()=>{if(!playing&&P.t>=90)setT(0);playing=!playing;lastTs=null;syncPlay()};
+$('rewind').onclick=()=>{playing=false;syncPlay();setT(0);build()};
+$('playF').onclick=()=>{if(!playingF&&fprog>=1)setF(0);playingF=!playingF;lastTs=null;syncPlay()};
+$('rewindF').onclick=()=>{playingF=false;syncPlay();setF(0);build()};
+$('restore').onclick=()=>{P={...DEFAULT};playing=playingF=false;syncPlay();dose=0;syncDose();syncTabs();setF(0);syncInputs();build()};
+/* 애니메이션 루프: 흡착 4.5 min/s, 여과 약 14 s */
+function tick(ts){
+ if(lastTs==null)lastTs=ts;const dt=Math.max(0,Math.min(.1,(ts-lastTs)/1000));lastTs=ts;clk+=dt;
+ if(!EMBEDDED&&state){
+  if(stage==='ads'&&playing){setT(P.t+dt*4.5);if(P.t>=90){playing=false;syncPlay()}build()}
+  else if(stage==='filter'&&playingF){setF(fprog+dt/14);if(fprog>=1){playingF=false;syncPlay()}build()}
+  else if(stage==='ads'||stage==='filter')drawModel();
+ }
+ requestAnimationFrame(tick);
+}
+if(!document.createElement('canvas').getContext){$('view').innerHTML='<p style="padding:20px;color:#A62C27;font-weight:600">이 브라우저는 Canvas를 지원하지 않아 장치 모형을 표시할 수 없습니다. 최신 Chrome에서 열어 주세요.</p>'}
+if(!EMBEDDED){syncInputs();syncTabs();build();requestAnimationFrame(tick)}
+</script>
+</body></html>
