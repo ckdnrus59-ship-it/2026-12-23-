@@ -274,18 +274,27 @@ addEventListener('message',e=>{const f=E('sim-frame'),m=e.data?.lapFlow;if(!f||e
 let sim3dData={valid:false};
 function send3d(){E('sim-frame')?.contentWindow.postMessage({lapSim:sim3dData},'*')}
 addEventListener('message',e=>{const f=E('sim-frame'),h=e.data?.lapSimHeight;if(f&&e.source===f.contentWindow&&Number.isFinite(h)&&h>0)f.style.height=Math.ceil(h)+'px'});
+/* Measured means exactly as typed, so an implausible reading still sits beside the prediction. */
+function heatMeasured(mode){
+ const m=project&&activeGroup().modes[mode],p=specValues(project.spec);
+ const col=i=>{const v=m.rows.map(r=>N(r[i])).filter(valid);return v.length?v.reduce((a,b)=>a+b,0)/v.length:NaN};
+ const [hi,ho,co,ci]=[0,1,2,3].map(col),vh=N(m.hot),vc=N(m.cold);
+ const q=p?(vh*p.rho/60*p.cp*(hi-ho)+vc*p.rho/60*p.cp*(co-ci))/2:NaN;
+ return {hi,ho,co,ci,q,lm:lmtd(hi-(mode==='counter'?co:ci),ho-(mode==='counter'?ci:co)),any:[hi,ho,co,ci].some(valid)};
+}
 function updateSim(){
  if(!simState)simState={hi:'',ci:'',vh:'',vc:'',U:''};
  const r=result(simMode),p=specValues(project.spec),pred=predict(Object.fromEntries(Object.entries(simState).map(([k,v])=>[k,N(v)])),simMode,p);
  sim3dData=pred?{valid:true,counter:simMode==='counter',hi:pred.hi,ci:pred.ci,vh:N(simState.vh),vc:N(simState.vc),U:N(simState.U),di:p.di,do:p.do,L:p.L,cp:p.cp,density:p.rho,out:{ho:pred.ho,co:pred.co,q:pred.q,lm:pred.lm}}:{valid:false,counter:simMode==='counter'};
  send3d();
- if(!pred){E('sim-output').innerHTML='<div class="empty">유효한 시뮬레이션 조건을 입력하면 출구 온도와 예측 그래프가 표시됩니다.</div>';return}
- const c=simMode==='counter'?[r.co,r.ci]:[r.ci,r.co],pc=simMode==='counter'?[pred.co,pred.ci]:[pred.ci,pred.co];
+ const ex=heatMeasured(simMode),out=pred||{},flip=(a,b)=>simMode==='counter'?[a,b]:[b,a];
+ if(!pred&&!ex.any){E('sim-output').innerHTML='<div class="empty">유효한 시뮬레이션 조건을 입력하면 출구 온도와 예측 그래프가 표시됩니다.</div>';return}
+ const c=flip(ex.co,ex.ci),pc=flip(out.co,out.ci),line=(a,b)=>[{x:0,y:a},{x:1,y:b}].filter(q=>valid(q.y));
  const series=[
- ...(r.ok?[{label:'실험 온수',color:'#202124',connect:true,points:[{x:0,y:r.hi},{x:1,y:r.ho}]},{label:'실험 냉수',color:'#777777',shape:'triangle',connect:true,points:[{x:0,y:c[0]},{x:1,y:c[1]}]}]:[]),
- {label:'예측 온수',color:'#CF5C28',connect:true,points:[{x:0,y:pred.hi},{x:1,y:pred.ho}]},{label:'예측 냉수',color:'#0057FF',shape:'triangle',connect:true,points:[{x:0,y:pc[0]},{x:1,y:pc[1]}]}
+ {label:'실험 온수',color:'#202124',connect:true,points:line(ex.hi,ex.ho)},{label:'실험 냉수',color:'#777777',shape:'triangle',connect:true,points:line(c[0],c[1])},
+ {label:'예측 온수',color:'#CF5C28',connect:true,points:line(out.hi,out.ho)},{label:'예측 냉수',color:'#0057FF',shape:'triangle',connect:true,points:line(pc[0],pc[1])}
  ];
- E('sim-output').innerHTML='<div class="plot-grid"><figure>'+drawChart({series,xLabel:'온수 흐름 방향 (x/L)',yLabel:'온도 (°C)',xForce:[0,1,.25]})+'<figcaption class="note">끝점 비교이며 중간 구간 연결선은 안내선입니다.</figcaption></figure><div class="plot-side"><h2>실험 / 예측</h2><table class="result-table"><thead><tr><th>항목</th><th>실험</th><th>예측</th></tr></thead><tbody>'+[['온수 출구 (°C)','ho',fmtTemp],['냉수 출구 (°C)','co',fmtTemp],['전열량 (kW)','q',fmtQ],['LMTD (K)','lm',fmtTemp]].map(([t,k,f])=>'<tr><td>'+t+'</td><td>'+(r.ok?f(r[k]):'—')+'</td><td>'+f(pred[k])+'</td></tr>').join('')+'</tbody></table></div></div>';
+ E('sim-output').innerHTML='<div class="plot-grid"><figure>'+drawChart({series,xLabel:'온수 흐름 방향 (x/L)',yLabel:'온도 (°C)',xForce:[0,1,.25]})+'<figcaption class="note">끝점 비교이며 중간 구간 연결선은 안내선입니다.</figcaption></figure><div class="plot-side"><h2>실험 / 예측</h2><table class="result-table"><thead><tr><th>항목</th><th>실험</th><th>예측</th></tr></thead><tbody>'+[['온수 출구 (°C)','ho',fmtTemp],['냉수 출구 (°C)','co',fmtTemp],['전열량 (kW)','q',fmtQ],['LMTD (K)','lm',fmtTemp]].map(([t,k,f])=>'<tr><td>'+t+'</td><td>'+(valid(ex[k])?f(ex[k]):'—')+'</td><td>'+(valid(out[k])?f(out[k]):'—')+'</td></tr>').join('')+'</tbody></table>'+(pred?'':'<p class="note">설정 조건을 확인하면 예측값도 표시됩니다.</p>')+'</div></div>';
 }
 function renderExport(){E('workspace').innerHTML=header('내보내기')+groupTabs()+'<div class="export-list">'+[['원자료','전체 프로젝트의 측정값 · 원문 정밀도 유지','CSV 다운로드','raw-csv'],['계산 결과표','전체 실험의 계산 결과 · 표시 기준 적용','CSV 다운로드','results-csv'],['계산 과정','선택 그룹의 계산식 및 대입 과정','텍스트 복사','copy-formulas'],['계산 과정','선택 그룹의 계산식 및 대입 과정','TXT 다운로드','formula-txt'],['그래프','데이터 분석 화면에서 PNG / SVG 개별 내보내기','데이터 분석','page'],['프로젝트','프로젝트 전체 데이터 백업','JSON 백업','backup']].map(([t,n,b,a])=>'<div class="export-row"><div><strong>'+t+'</strong><p class="note">'+n+'</p></div>'+action(b,a,'',a==='page'?'data-page="graph"':'')+'</div>').join('')+'</div><p class="notice">한글·Word에서 붙여넣을 수 있는 평문 수식입니다. HWP 고유 편집 수식으로의 변환은 별도로 검증해야 합니다.</p>'}
 function csvCell(v){let s=String(v??'');if(/^[=+@-]/.test(s)&&!/^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
@@ -347,6 +356,19 @@ document.addEventListener('change',e=>{
  if(project.groups.every(g=>hiddenData.has(g.id))){hiddenData.delete(id);e.target.checked=true;return}
  render();
 });
+/* Editing any value of a simulated tab makes it the student's own, so the mock label goes. */
+function dropMockLabel(e){
+ const el=e.target;
+ if(!project||(page!=='data'&&page!=='calc')||!el.matches?.('#workspace input:not([type=checkbox]), #workspace select'))return;
+ if(el.id==='lin-unit'||['display','spec','kspec','lspec','aspec'].some(k=>k in el.dataset))return;
+ const g=activeGroup(),old=g.name;if(!old.startsWith('모의'))return;
+ const rest=old.replace(/^모의 데이터/,'').replace(/^모의/,'').trim();
+ g.name=project.module==='adsorb'&&g.temp?(g.temp==='22'?'실온':g.temp+' ℃'):rest&&!rest.startsWith('(')?rest:'데이터 '+(groupIndex+1);
+ for(const x of document.querySelectorAll('#workspace .group-tab, #workspace h2, #workspace h3'))if(x.textContent.includes(old))x.textContent=x.textContent.replace(old,g.name);
+ save();
+}
+document.addEventListener('input',dropMockLabel,true);
+document.addEventListener('paste',dropMockLabel,true);
 document.addEventListener('focusin',e=>{if(e.target.matches('input[type=number]'))e.target.select()});
 document.addEventListener('pointerup',e=>{if(e.target.matches('input[type=number]')&&document.activeElement===e.target){/* Preserve select-on-focus for mouse click. */if(e.target.dataset.fresh!=='1'){e.preventDefault();e.target.select();e.target.dataset.fresh='1'}}});
 document.addEventListener('focusout',e=>{if(e.target.matches('input[type=number]'))delete e.target.dataset.fresh});

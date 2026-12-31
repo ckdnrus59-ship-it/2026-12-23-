@@ -101,10 +101,13 @@ kitModule({
   run:(v,g,r,s)=>{if(!['C','Dl','CM','N','r','len','Vl','ts'].every(k=>v[k]>0))return null;const rate=v.Dl*1e-5*Math.PI*v.r*v.r*v.N/(v.len*v.Vl),k=t=>v.CM*v.C*-Math.expm1(-rate*t);
    const j=g.t.cal.findIndex(q=>N(q[0])===v.C),pts=j<0?[]:g.t.liq.map(q=>({x:kN(q[0]),y:kN(q[j+1])})).filter(p=>valid(p.x)&&valid(p.y));
    return {svg:drawChart({series:[kCurve(0,'예측',Array.from({length:40},(_,i)=>({x:v.ts*i/39,y:k(v.ts*i/39)}))),kSeries(1,'실험',pts)],xLabel:'시간 (s)',yLabel:'전기전도도 (µS)'}),rows:[[v.ts+'초 뒤 전도도 (µS)',kSig(k(v.ts))],['평균 변화 속도 (µS/s)',kExp(k(v.ts)/v.ts)],['빠져나온 NaCl 농도 (M)',kExp(v.C*-Math.expm1(-rate*v.ts))]]}},
+  cmp:(v,g)=>{const rate=v.Dl*1e-5*Math.PI*v.r*v.r*v.N/(v.len*v.Vl),j=g.t.cal.findIndex(q=>N(q[0])===v.C);return j<0?[]:g.t.liq.map(q=>[kN(q[0]),kN(q[j+1])]).filter(q=>valid(q[0])).map(([t,y])=>[t+'초 전도도 (µS)',kSig(y),kSig(v.CM*v.C*-Math.expm1(-rate*t))])},
   note:'확산계수가 일정하고 모세관 안 농도가 유지된다고 가정한 예측입니다. 몰농도당 전도도는 검량선이 있으면 그 기울기, 없으면 가정값입니다. 점은 같은 농도의 실험값입니다.'},
- sim:{title:'액면 위치 예측',fields:[['T','온도','℃',g=>simDef(g.f.T,30)],['z0','처음 위치','mm',(g,s,r)=>r.gas.length?r.gas[0][1]:20],['t','시간','min',(g,s,r)=>lastOf(r.gas,[50])[0]||50],['P','대기압','mmHg',(g,s)=>simDef(s.P,760)]],
+ sim:{title:'액면 위치 예측',fields:[['T','온도','℃',g=>simDef(g.f.T,30)],['z0','처음 위치','mm',(g,s,r)=>simDef(r.gas[0]?.[1],20)],['t','시간','min',(g,s,r)=>simDef(lastOf(r.gas,[50])[0],50)],['P','대기압','mmHg',(g,s)=>simDef(s.P,760)]],
   run:(v,g,r,s)=>{const p=dfProps(v.T,{...s,P:v.P});if(!p||!(v.z0>0&&v.t>0))return null;const k=2*p.cM*p.D*p.y/(p.rhoM*p.ylm)*60,z=t=>Math.sqrt((v.z0/10)**2+k*t)*10;
    return {svg:drawChart({series:[kCurve(0,'예측',Array.from({length:40},(_,i)=>({x:v.t*i/39,y:z(v.t*i/39)}))),kSeries(1,'실험',r.gas.map(q=>({x:q[0],y:q[1]})))],xLabel:'시간 (min)',yLabel:'액면 위치 (mm)'}),rows:[['증기압 (mmHg)',kNum(p.pv,1)],['D 추산 (cm²/s)',kNum(p.D)],[v.t+'분 뒤 위치 (mm)',kNum(z(v.t),2)]]}},
+  cmp:(v,g,r,s)=>{const p=dfProps(v.T,{...s,P:v.P}),k=p?2*p.cM*p.D*p.y/(p.rhoM*p.ylm)*60:NaN,D=r.p&&r.fit?r.fit.slope*r.p.rhoM*r.p.ylm/(2*r.p.cM*r.p.y)/60:NaN;
+   return [['확산계수 (cm²/s)',kNum(D),kNum(p?.D)],...r.gas.map(([t,z])=>[t+'분 액면 위치 (mm)',kNum(z,2),kNum(Math.sqrt((v.z0/10)**2+k*t)*10,2)])]},
   note:'Fuller 추산값을 쓴 이상적인 예측입니다. 점은 선택한 조건의 실험값입니다.'}
 });
 
@@ -173,6 +176,8 @@ kitModule({
  sim:{title:'단증류 예측 (Rayleigh)',fields:[['Vm','처음 메탄올','mL',(g,s)=>simDef(s.Vm,400)],['Vw','처음 물','mL',(g,s)=>simDef(s.Vw,400)],['f','증발시킨 비율','%',30]],
   run:(u,g,r,s)=>{const v={...u,x0:vleStart(u,s)};if(!(v.x0>0&&v.x0<1&&v.f>0&&v.f<95))return null;const steps=600,end=Math.log(1-v.f/100),dl=end/steps;let x=v.x0;const path=[{x:0,y:x}];for(let i=1;i<=steps;i++){x=Math.max(0,x+(vleYx(x)-x)*dl);if(i%20===0)path.push({x:(1-Math.exp(dl*i))*100,y:x})}const L=1-v.f/100,avg=(v.x0-L*x)/(1-L);
    return {svg:drawChart({series:[kCurve(0,'잔류액 x',path),kCurve(1,'그 순간의 증기 y',path.map(p=>({x:p.x,y:vleYx(p.y)})))],xLabel:'증발시킨 몰 비율 (%)',yLabel:'메탄올 몰분율'}),rows:[['처음 메탄올 몰분율',kNum(v.x0)],['잔류액 x',kNum(x)],['유출액 평균 조성',kNum(avg)],['처음 끓는점 (℃)',kNum(vleTx(v.x0),1)],['남은 액의 끓는점 (℃)',kNum(vleTx(x),1)]]}},
+  cmp:(u,g,r,s)=>{const MM=kN(s.MM),MW=kN(s.MW),x=w=>(w/MM)/(w/MM+(1-w)/MW);
+   return r.rows.flatMap(q=>[[q.T+' ℃ 잔류액 x',kNum(x(q.L.raw)),kNum(vleX(q.T))],[q.T+' ℃ 유출액 y',kNum(x(q.V.raw)),kNum(vleY(q.T))]])},
   note:'매뉴얼 평형표를 선형 보간한 이상적인 단증류 예측입니다. 열손실과 부분 응축은 고려하지 않습니다.'}
 });
 
@@ -236,7 +241,8 @@ kitModule({
  sim:{title:'용매량과 냉각 온도에 따른 회수',fields:[['m','불순 시료','g',g=>simDef(g.f.mS,2)],['frac','아세트아닐라이드 비율','wt%',(g,s)=>simDef(s.frac,80)],['V','용매(물)','mL',g=>simDef(g.f.Vs,40)],['T','식히는 온도','℃',g=>simDef(g.f.Tf,24)]],
   run:(v,g,r,s)=>{const pure=v.m*v.frac/100,at=T=>{const S=kInterp(r.sol,T);return valid(S)?Math.max(0,pure-S*v.V/1000):NaN};if(!(v.m>0&&v.V>0&&v.frac>0&&v.frac<=100)||!valid(at(v.T)))return null;
    const curve=Array.from({length:61},(_,i)=>({x:20+i*80/60,y:at(20+i*80/60)/pure*100})).filter(p=>valid(p.y));
-   return {svg:drawChart({series:[kCurve(0,'회수율',curve),kSeries(1,'선택 온도',[{x:v.T,y:at(v.T)/pure*100}])],xLabel:'식히는 온도 (℃)',yLabel:'이론 회수율 (%)'}),rows:[['이론 회수량 (g)',kNum(at(v.T))],['이론 회수율 (%)',kNum(at(v.T)/pure*100,1)],['용액에 남는 양 (g)',kNum(pure-at(v.T))]]}},
+   return {svg:drawChart({series:[kCurve(0,'회수율',curve),kSeries(1,'선택 온도',[{x:v.T,y:at(v.T)/pure*100}]),kSeries(2,'실험',[{x:r.Tf,y:r.total}].filter(p=>valid(p.x)&&valid(p.y)))],xLabel:'식히는 온도 (℃)',yLabel:'이론 회수율 (%)'}),rows:[['이론 회수량 (g)',kNum(at(v.T))],['이론 회수율 (%)',kNum(at(v.T)/pure*100,1)],['용액에 남는 양 (g)',kNum(pure-at(v.T))]]}},
+  cmp:(v,g,r)=>{const pure=v.m*v.frac/100,S=kInterp(r.sol,v.T),y=valid(S)&&pure>0?Math.max(0,pure-S*v.V/1000):NaN;return [['결정 회수량 (g)',kNum(r.rec),kNum(y)],['초기 투입량 대비 회수율 (%)',kNum(r.total,1),kNum(y/pure*100,1)]]},
   empty:'식히는 온도는 용해도 표의 범위 안이어야 합니다.',note:'용해도 표를 선형 보간한 평형 계산입니다. 여과·세척 손실은 포함하지 않습니다.'}
 });
 
@@ -292,7 +298,8 @@ kitModule({
  model3d:{src:'sim3d-extract.html',message:(v,s,g,r)=>({lapExtract:{K:v.K,Vo:v.Vo,n:v.n,Vw:v.Vw,bags:v.bags,mg:v.mg,m:r&&r.m>0&&['Vo','n','Vw','bags','mg'].every(k=>v[k]===kN(s[k]))?r.m:null}})},
  sim:{title:'추출 횟수와 용매량 예측',fields:[['bags','티백 수','개',(g,s)=>simDef(s.bags,4)],['mg','티백 1개의 카페인','mg',(g,s)=>simDef(s.mg,25.9)],['Vw','수용액','mL',(g,s)=>simDef(s.Vw,80)],['Vo','1회 용매','mL',(g,s)=>simDef(s.Vo,6)],['n','횟수','회',(g,s)=>simDef(s.n,5)],['K','분배계수','',(g,s)=>simDef(s.K,9)]],
   run:(v,g,r,s)=>{const Vw=v.Vw;if(!(v.K>0&&v.Vo>0&&Number.isInteger(v.n)&&v.n>=1&&v.n<=50&&Vw>0))return null;const n=v.n,f=exFrac(v.K,Vw,v.Vo,n),once=exFrac(v.K,Vw,v.Vo*n,1);
-   return {svg:drawChart({series:[kSeries(0,'나눠서 추출',Array.from({length:n},(_,i)=>({x:i+1,y:exFrac(v.K,Vw,v.Vo,i+1)*100})),{connect:true,dash:'none'}),kSeries(1,'한 번에 모두',[{x:1,y:once*100}])],xLabel:'추출 횟수',yLabel:'누적 추출률 (%)'}),rows:[['누적 추출률 (%)',kNum(f*100,1)],['한 번에 '+v.Vo*n+' mL (%)',kNum(once*100,1)],['남는 비율 (%)',kNum((1-f)*100,1)]]}},
+   return {svg:drawChart({series:[kSeries(0,'나눠서 추출',Array.from({length:n},(_,i)=>({x:i+1,y:exFrac(v.K,Vw,v.Vo,i+1)*100})),{connect:true,dash:'none'}),kSeries(1,'한 번에 모두',[{x:1,y:once*100}]),kSeries(2,'실험',[{x:kN(s.n),y:r.yield}].filter(p=>valid(p.x)&&valid(p.y)))],xLabel:'추출 횟수',yLabel:'누적 추출률 (%)'}),rows:[['누적 추출률 (%)',kNum(f*100,1)],['한 번에 '+v.Vo*n+' mL (%)',kNum(once*100,1)],['남는 비율 (%)',kNum((1-f)*100,1)]]}},
+  cmp:(v,g,r)=>{const f=exFrac(v.K,v.Vw,v.Vo,v.n);return [['회수량 (g)',kNum(r.m),kNum(v.bags*v.mg/1000*f)],['회수 수율 · 추출률 (%)',kNum(r.yield,1),kNum(f*100,1)]]},
   note:'평형에 도달하고 분배계수가 일정하다고 가정한 계산입니다.'}
 });
 
@@ -350,5 +357,6 @@ kitModule({
  sim:{title:'연료 소모 예측 (Faraday 법칙)',fields:[['C','메탄올 농도','M',g=>simDef(g.f.C,10)],['V2','희석 용액 부피','mL',(g,s)=>simDef(s.V2,20)],['I','전류','A',(g,s,r)=>simDef(kMean(r.rows.map(q=>q.I)),0.04)],['t','운전 시간','min',(g,s,r)=>simDef(lastOf(r.rows,{}).t,10)],['V','셀 전압','V',(g,s,r)=>simDef(kMean(r.rows.map(q=>q.V)),0.03)]],
   run:(v,g,r,s)=>{if(!(v.I>0&&v.t>0&&v.V>0))return null;const mg=t=>v.I*t*60/(6*96485)*kN(s.MW)*1000;
    return {svg:drawChart({series:[kCurve(0,'소모한 메탄올',Array.from({length:30},(_,i)=>({x:v.t*i/29,y:mg(v.t*i/29)})))],xLabel:'시간 (min)',yLabel:'메탄올 (mg)'}),rows:[['전력 (W)',kSig(v.I*v.V)],['소모한 메탄올 (mg)',kSig(mg(v.t))],['전압 효율 (%)',kNum(v.V/1.21*100,1)],['생성한 물 (mg)',kSig(mg(v.t)/kN(s.MW)*2*18.02)]]}},
+  cmp:(v,g,r)=>[['평균 전류 (A)',kSig(r.iavg),kSig(v.I)],['평균 전압 (V) · 예측은 I·R',kSig(r.vavg),kSig(v.I*1)],['평균 전력 (W) · 예측은 I²R',kSig(r.pavg),kSig(v.I*v.I)]],
   note:'흐른 전류만큼 반응한 양입니다. crossover로 새는 메탄올은 포함하지 않습니다.'}
 });

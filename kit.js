@@ -41,7 +41,7 @@ function showIssues(list){
  for(const [sel] of list)if(sel)document.querySelector(sel)?.setAttribute('aria-invalid','true');
  if(E('input-issues'))E('input-issues').innerHTML=(missing?'<p class="missing-note">비어 있는 칸 '+missing+'개 (점선 표시)</p>':'')+issueList(list);
 }
-const issueNotice=list=>list.length?'<p class="issue-notice">입력값 확인이 필요한 항목 '+list.length+'건 · 실험 데이터 화면에서 확인하세요. 해당 값이 들어간 결과는 비워 두거나 참고용으로만 보세요.</p>':'';
+const issueNotice=list=>list.length?'<p class="issue-notice">입력값 확인이 필요한 항목 '+list.length+'건</p>':'';
 const issueDetail=list=>list.slice(0,6).map(q=>q[1]).join(' / ')+(list.length>6?' 외 '+(list.length-6)+'건':'');
 /* Times must increase down the table. */
 function timeIssues(rows,sel,label){
@@ -198,12 +198,17 @@ function kitSend3d(){
  frame.contentWindow.postMessage(def.model3d.message(v,project.spec,activeGroup(),kitCalc()),'*');
 }
 addEventListener('message',e=>{const f=E('kit-sim-frame'),h=e.data?.lapKitHeight;if(f&&e.source===f.contentWindow&&Number.isFinite(h)&&h>0)f.style.height=Math.ceil(h)+'px'});
+/* Experiment beside prediction, from the values as typed: shown even when a reading looks wrong. */
+function kitCompare(sim,v,g){
+ const rows=(sim.cmp?.(v,g,kitCalc(),project.spec)||[]).filter(([,x])=>x!=='—');
+ return rows.length?'<h2 class="lin-title lin-gap">실험값과 예측값 비교</h2>'+linTable(['항목','실험','예측'],rows.map(([l,x,y])=>linRow(esc(l),[esc(String(x)),esc(String(y))]))):'';
+}
 function kitSimOutput(){
  const def=kitDef(),g=activeGroup(),v=kitNumbers();
  kitSend3d();
  const sim=kitSimDef(),out=Object.values(v).every(valid)?sim.run(v,g,kitCalc(),project.spec):null;
- if(!out){activePlot=null;E('kit-sim-output').innerHTML='<div class="empty">'+esc(sim.empty||'입력값과 실험 데이터를 확인하세요.')+'</div>';return}
- E('kit-sim-output').innerHTML='<div class="plot-grid"><figure>'+out.svg+'</figure><div class="plot-side"><h2>예측</h2>'+linTable(['항목','값'],out.rows.map(([l,x])=>linRow(esc(l),[esc(String(x))])))+'</div></div><p class="notice">'+esc(sim.note)+'</p>';
+ if(!out){activePlot=null;E('kit-sim-output').innerHTML='<div class="empty">'+esc(sim.empty||'입력값과 실험 데이터를 확인하세요.')+'</div>'+kitCompare(sim,v,g);return}
+ E('kit-sim-output').innerHTML='<div class="plot-grid"><figure>'+out.svg+'</figure><div class="plot-side"><h2>예측</h2>'+linTable(['항목','값'],out.rows.map(([l,x])=>linRow(esc(l),[esc(String(x))])))+'</div></div>'+kitCompare(sim,v,g)+'<p class="notice">'+esc(sim.note)+'</p>';
 }
 
 /* ── 내보내기 파일 · 편집 ── */

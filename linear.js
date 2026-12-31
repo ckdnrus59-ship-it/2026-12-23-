@@ -226,16 +226,22 @@ function linModel(material){
  return {m:material,name:LIN_MATERIALS[material][0],ref:k,flux,q:flux*Math.PI*(d/1000)**2/4,dtR,da,db,profile,length:x,Th,La,Lb,kR,LR};
 }
 /* The selected tab's measured T1~T10 next to the model at the chosen temperatures. */
+function linMeasured(g){
+ const T=Array.from({length:10},(_,j)=>kMean(g.rows.map(r=>N(r[j])).filter(valid))),p=project.spec,kR=N(p.kR),LR=N(p.LR),La=N(p.La),Lb=N(p.Lb);
+ const dtR=LIN_DIFFS.reduce((s,[a,b])=>s+T[a]-T[b],0)/6,dta=T[3]-T[4],dtb=T[5]-T[6];
+ const kap=dtR/dta*La/LR*kR,kbp=dtR/dtb*Lb/LR*kR,k=(Lb-La)/(Lb/kbp-La/kap);
+ return {T,dtR,dta,dtb,kSI:k*LIN_W,any:T.some(valid)};
+}
 function linCompare(){
- const g=activeGroup(),r=linNow(),s=linModel(g.material);
+ const g=activeGroup(),r=linMeasured(g),s=linModel(g.material);
  if(!s)return '<div class="empty">고온부가 저온부보다 높은 온도와, 0보다 큰 치수를 입력하세요.</div>';
- const measured=r.T.every(valid),pred=s.profile;
- const series=[...(measured?[{label:'실험',color:'#202124',connect:true,points:pred.map((q,i)=>({x:q.x,y:r.T[i]}))}]:[]),{label:'모델 ('+s.name+')',color:'#CF5C28',shape:'triangle',connect:true,points:pred}];
+ const measured=r.any,pred=s.profile;
+ const series=[...(measured?[{label:'실험',color:'#202124',connect:true,points:pred.map((q,i)=>({x:q.x,y:r.T[i]})).filter(q=>valid(q.y))}]:[]),{label:'모델 ('+s.name+')',color:'#CF5C28',shape:'triangle',connect:true,points:pred}];
  const row=(name,exp,est)=>linRow(name,[measured?exp:'—',est]);
  return '<div class="plot-grid"><figure>'+drawChart({series,xLabel:'고온부터의 거리 (mm)',yLabel:'온도 (°C)',xForce:[0,Math.ceil(s.length/30)*30,30]})+'</figure><div class="plot-side">'+
- linTable(['항목','실험','모델'],[row('전열량 (W)','—',sig(s.q)),row('Δt<sub>R</sub> (°C)',linNum(r.dtR),sig(s.dtR)),row('Δt<sub>a</sub> (°C)',linNum(r.dta),sig(s.da)),row('Δt<sub>b</sub> (°C)',linNum(r.dtb),sig(s.db)),row('k ('+linUnitName()+')',r.ok?sig(linConv(r.kSI)):'—',linRef(s.ref))])+'</div></div>'+
+ linTable(['항목','실험','모델'],[row('전열량 (W)','—',sig(s.q)),row('Δt<sub>R</sub> (°C)',linNum(r.dtR),sig(s.dtR)),row('Δt<sub>a</sub> (°C)',linNum(r.dta),sig(s.da)),row('Δt<sub>b</sub> (°C)',linNum(r.dtb),sig(s.db)),row('k ('+linUnitName()+')',valid(r.kSI)?sig(linConv(r.kSI)):'—',linRef(s.ref))])+'</div></div>'+
  '<div class="data-wrap"><table class="data-table linear-table"><thead><tr><th>°C</th>'+pred.map((_,i)=>'<th>T<sub>'+(i+1)+'</sub></th>').join('')+'</tr></thead><tbody>'+
- (measured?linRow('실험',r.T.map(linT)):'')+linRow('모델',pred.map(q=>q.y.toFixed(1)))+'</tbody></table></div>'+
+ (measured?linRow('실험',r.T.map(v=>valid(v)?linT(v):'—')):'')+linRow('모델',pred.map(q=>q.y.toFixed(1)))+'</tbody></table></div>'+
  '<p class="notice">모델값은 설정한 고온부·저온부 온도에서 접촉저항과 열손실이 없다고 가정한 계산입니다. 실험값은 측정 당시 조건의 값입니다.</p>';
 }
 function linSimOutput(){

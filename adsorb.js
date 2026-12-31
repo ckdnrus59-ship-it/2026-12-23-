@@ -219,7 +219,7 @@ function adPredict(C0){
 }
 /* The measured solution behind flask i, only while the flask still has the same C0 and carbon mass. */
 function adMeasured(rows,i){
- const o=rows[i];return o&&valid(o.c0)&&Math.abs(o.c0-adSim.flasks[i])<1e-9&&Math.abs(o.m-N(adSim.m))<1e-9&&Math.abs(N(project.spec.vt)-N(adSim.V))<1e-9?o:null;
+ const o=rows.filter(q=>q.c0>0)[i];return o&&Math.abs(o.c0-adSim.flasks[i])<1e-9&&(!(o.m>0)||Math.abs(o.m-N(adSim.m))<1e-9)&&Math.abs(N(project.spec.vt)-N(adSim.V))<1e-9?o:null;
 }
 function adSend3d(){
  const frame=E('ad-sim-frame');if(!frame)return;
@@ -235,14 +235,14 @@ function adChips(){
 function adPairTable(all,rows){
  const sub=[['c','mol/L'],['NaOH','mL'],['x/m','g/g']],th=(c,cls)=>'<th class="'+cls+'">'+c[0]+'<span>'+c[1]+'</span></th>';
  return '<div class="data-wrap"><table class="data-table ad-table pair-table"><thead><tr><th rowspan="2">번호</th><th rowspan="2">초기 농도<span>mol/L</span></th><th colspan="3">실험값</th><th colspan="3" class="model">모델 예측값</th></tr><tr>'+sub.map(c=>th(c,'')).join('')+sub.map(c=>th(c,'model')).join('')+'</tr></thead><tbody>'+
-  all.map((o,i)=>{const e=adMeasured(rows,i);return '<tr>'+[i+1,adNum(adSim.flasks[i],3),adNum(e?.c),e&&valid(e.v)?e.v:'—',adNum(e?.xm)].map(v=>'<td>'+v+'</td>').join('')+[adNum(o?.c),adNum(o?.naoh,1),adNum(o?.xm)].map(v=>'<td class="model">'+v+'</td>').join('')+'</tr>'}).join('')+'</tbody></table></div>';
+  all.map((o,i)=>{const e=adMeasured(rows,i);return '<tr>'+[i+1,adNum(adSim.flasks[i],3),adNum(e?.c),e&&valid(e.v)?e.v:'—',adNum(e?e.x/e.m:NaN)].map(v=>'<td>'+v+'</td>').join('')+[adNum(o?.c),adNum(o?.naoh,1),adNum(o?.xm)].map(v=>'<td class="model">'+v+'</td>').join('')+'</tr>'}).join('')+'</tbody></table></div>';
 }
 function adSimOutput(){
  adChips();adSend3d();
  const rows=adNow().rows,all=adSim.flasks.map(adPredict),s=all[adSim.pick];
  if(!s){activePlot=null;E('ad-sim-output').innerHTML='<div class="empty">초기 농도, 활성탄 무게, 용액 부피, 모델 상수를 0보다 크게 입력하세요.</div>';return}
  const top=Math.max(...all.filter(Boolean).map(o=>o.C0)),curve=Array.from({length:60},(_,i)=>{const c=(i+1)/60*top*0.9;return {x:c,y:s.q(c)}});
- const measured=rows.filter(o=>o.ok).map(o=>({x:o.c,y:o.xm}));
+ const measured=rows.map(o=>({x:o.c,y:o.x/o.m})).filter(q=>valid(q.x)&&valid(q.y));
  E('ad-sim-output').innerHTML='<div class="plot-grid"><figure>'+drawChart({series:[{label:'모델 (흡착 등온선)',color:'#202124',noMarker:true,connect:true,dash:'none',points:curve},{label:'실험값',color:'#202124',points:measured},{label:'선택 플라스크 (모델)',color:'#CF5C28',shape:'triangle',points:[{x:s.c,y:s.xm}]}],xLabel:'평형 농도 c (mol/L)',yLabel:'x/m (g/g)'})+'</figure><div class="plot-side"><h2>'+(adSim.pick+1)+'번 플라스크</h2>'+linTable(['항목','값'],[linRow('평형 농도 (mol/L)',[adNum(s.c)]),linRow('흡착량 x (g)',[adNum(s.x)]),linRow('제거율 (%)',[adNum(s.removed,1)])])+'</div></div>'+
  '<h2 class="lin-title lin-gap">실험값과 모델값 비교</h2>'+adPairTable(all,rows)+
  '<p class="notice">모델값은 이 온도의 실험에서 구한 상수로 계산합니다. 추가하거나 농도를 바꾼 플라스크는 실험값이 없습니다.</p>';
