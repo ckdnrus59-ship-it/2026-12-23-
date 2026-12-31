@@ -30,7 +30,19 @@
 
 </style>
 <style>body{margin:0;overflow:hidden}main{display:flow-root}.group-tabs{margin-bottom:12px}.model-caption{padding-bottom:4px}.model-bottom{bottom:0;left:0;right:0;padding:7px 16px;background:#eef0f2}</style>
-</head><body><main>
+<style id="card-skin">/* 카드형 스킨: 어두운 계기판을 밝은 읽는 값 줄로 바꾼다 (계산·장치 코드는 그대로) */
+.model-stage{display:block!important;background:#fff!important}
+.model-view{background:#fff!important}
+.model-bottom{background:transparent!important}
+.meter{display:flex!important;flex-direction:row!important;flex-wrap:wrap;justify-content:flex-start!important;align-items:stretch;background:#fff!important;color:#202124!important;border:0!important;border-top:1px solid #DFE2E5!important;padding:6px 0 8px!important}
+.meter-heading{flex:0 0 100%;color:#42464D!important;font-size:12px!important;font-weight:500!important;margin:0!important;padding:2px 12px}
+.meter-heading span{color:#42464D!important}
+.ads-reading{flex:1 1 130px;border-bottom:0!important;border-right:1px solid #DFE2E5;padding:4px 12px!important;margin:0!important;min-width:0}
+.ads-reading span{color:#42464D!important;font-size:12px!important}
+.ads-reading strong{font-size:22px!important;font-weight:700!important;color:#202124!important}
+.ads-reading small{color:#42464D!important}
+.meter-note{flex:0 0 100%;text-align:left!important;color:#42464D!important;padding:2px 12px;margin:0!important}
+</style></head><body><main>
 <div class="group-tabs"><button class="group-tab" data-mode="gas" aria-pressed="true">기체 확산 · 아세톤</button><button class="group-tab" data-mode="liquid" aria-pressed="false">액체 확산 · NaCl</button></div>
 <div class="group-tabs" id="concs" hidden></div>
 <div class="model-stage ads-stage"><div class="model-view"><canvas id="fluid3d" aria-hidden="true"></canvas><canvas id="model" aria-label="회전 가능한 확산 실험 장치"></canvas><div class="view-top"><div class="view-buttons"><button class="seg" id="play">▶ 재생</button><button class="seg" id="rewind">처음으로</button></div><button id="cameraReset" title="기본 시점" aria-label="기본 시점">⌂</button></div><div class="model-bottom"><span class="note" id="stageNote">확산 방향 · 모식도</span><span class="note">드래그 회전 · 휠 확대</span></div></div>
