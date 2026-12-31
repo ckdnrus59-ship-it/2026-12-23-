@@ -26,8 +26,38 @@ const kCurve=(i,label,points)=>({label,color:KIT_STYLE[i%6][0],noMarker:true,con
 const kSheet=(head,rows)=>'<div class="data-wrap"><table class="data-table kit-table"><thead><tr>'+head.map(h=>'<th>'+esc(h[0])+(h[1]?'<span>'+esc(h[1])+'</span>':'')+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+esc(String(c))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 const kSheets=list=>list.map(s=>'<h2 class="lin-title">'+esc(s.title)+'</h2><div class="section">'+kSheet(s.head,s.rows)+'</div>').join('');
 
-/* Delete button at the end of a data row (used by every module's table). */
-const rowDelete=(i,count,attr='')=>'<td class="row-del"><button type="button" data-action="del-row" data-row="'+i+'" '+attr+' title="'+(i+1)+'번째 행 삭제" aria-label="'+(i+1)+'번째 행 삭제" '+(count<=1?'disabled':'')+'>×</button></td>';
+/* Input problems are [selector, message]. Raw values are never changed; the cell is marked and the reason listed. */
+const issueList=list=>list.length?'<ul class="issues">'+list.map(q=>'<li>'+esc(q[1])+'</li>').join('')+'</ul>':'';
+function markMissing(){
+ let n=0;
+ for(const box of document.querySelectorAll('#workspace .data-wrap, #workspace .flow-set')){
+  const inputs=[...box.querySelectorAll('input[type=number]:not([data-ktable=others]):not([data-lfield])')],some=inputs.some(el=>el.value!=='');
+  for(const el of inputs){const miss=some&&el.value===''&&!el.validity.badInput;el.classList.toggle('missing',miss);if(miss)n++}
+ }
+ return n;
+}
+function showIssues(list){
+ const missing=markMissing();
+ for(const [sel] of list)if(sel)document.querySelector(sel)?.setAttribute('aria-invalid','true');
+ if(E('input-issues'))E('input-issues').innerHTML=(missing?'<p class="missing-note">비어 있는 칸 '+missing+'개 (점선 표시)</p>':'')+issueList(list);
+}
+const issueNotice=list=>list.length?'<p class="issue-notice">입력값 확인이 필요한 항목 '+list.length+'건 · 실험 데이터 화면에서 확인하세요. 해당 값이 들어간 결과는 비워 두거나 참고용으로만 보세요.</p>':'';
+const issueDetail=list=>list.slice(0,6).map(q=>q[1]).join(' / ')+(list.length>6?' 외 '+(list.length-6)+'건':'');
+/* Times must increase down the table. */
+function timeIssues(rows,sel,label){
+ const out=[],seen=new Map();let last=-Infinity;
+ rows.forEach((r,i)=>{const t=N(r[0]);if(!valid(t))return;
+  if(t<0)out.push([sel(i),label+' '+(i+1)+'행: 시간이 음수']);
+  else if(seen.has(t))out.push([sel(i),label+' '+(i+1)+'행: '+seen.get(t)+'행과 시간이 같음']);
+  else if(t<last)out.push([sel(i),label+' '+(i+1)+'행: 시간 순서가 거꾸로임']);
+  seen.set(t,i+1);last=Math.max(last,t)});
+ return out;
+}
+const kCell=(key,i,j)=>'[data-ktable="'+key+'"][data-krow="'+i+'"][data-kcol="'+j+'"]';
+const kField=k=>'[data-kfield="'+k+'"]';
+const kSpec=k=>'[data-kspec="'+k+'"]';
+const kitIssues=(g=activeGroup())=>kitDef().issues?kitDef().issues(g,project.spec,kitCalc(g)):[];
+
 const kitDef=()=>KIT_DEFS[project?.module];
 const kitCols=(t,g)=>typeof t.cols==='function'?t.cols(g):t.cols;
 const kitRows=t=>t.rows.map(r=>r.slice());
@@ -63,19 +93,19 @@ function kitSelect(tb,options,value,i,j,label){
 }
 function kitTable(tb,g){
  const cols=kitCols(tb,g),rows=g.t[tb.key];
- const head=cols.map(([l,u],j)=>'<th id="kh-'+tb.key+'-'+j+'">'+esc(l)+(u?'<span>'+esc(u)+'</span>':'')+'</th>').join('')+(tb.add===false?'':'<th class="row-del"></th>');
- const body=rows.map((r,i)=>'<tr>'+cols.map(([l,,type],j)=>type==='fixed'?'<td>'+esc(r[j]??'')+'</td>':Array.isArray(type)?kitSelect(tb,type,r[j]??'',i,j,l):'<td><input class="cell'+(type==='text'?' kit-text':'')+'" '+(type==='text'?'type="text"':'type="number" step="any"')+' data-ktable="'+tb.key+'" data-krow="'+i+'" data-kcol="'+j+'" value="'+esc(r[j]??'')+'" aria-label="'+esc(l)+' '+(i+1)+'행"></td>').join('')+(tb.add===false?'':rowDelete(i,rows.length,'data-ktable="'+tb.key+'"'))+'</tr>').join('');
+ const head=cols.map(([l,u],j)=>'<th id="kh-'+tb.key+'-'+j+'">'+esc(l)+(u?'<span>'+esc(u)+'</span>':'')+'</th>').join('');
+ const body=rows.map((r,i)=>'<tr>'+cols.map(([l,,type],j)=>type==='fixed'?'<td>'+esc(r[j]??'')+'</td>':Array.isArray(type)?kitSelect(tb,type,r[j]??'',i,j,l):'<td><input class="cell'+(type==='text'?' kit-text':'')+'" '+(type==='text'?'type="text"':'type="number" step="any"')+' data-ktable="'+tb.key+'" data-krow="'+i+'" data-kcol="'+j+'" value="'+esc(r[j]??'')+'" aria-label="'+esc(l)+' '+(i+1)+'행"></td>').join('')+'</tr>').join('');
  return '<h2 class="lin-title">'+esc(tb.title)+'</h2><div class="data-wrap"><table class="data-table kit-table"><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div>'+
- (tb.add===false?'<div class="section"></div>':'<div class="input-foot section"><button class="quiet" data-action="add-row" data-ktable="'+tb.key+'">+ 행 추가</button></div>');
+ (tb.add===false?'<div class="section"></div>':'<div class="input-foot row-tools section"><button class="quiet" data-action="add-row" data-ktable="'+tb.key+'">+ 행 추가</button><button class="quiet" data-action="pop-row" data-ktable="'+tb.key+'" '+(rows.length<=1?'disabled':'')+'>− 행 삭제</button></div>');
 }
 function kitData(){
  const def=kitDef(),g=activeGroup(),p=project.spec;
- E('workspace').innerHTML=header('실험 데이터',action('예시 데이터 불러오기','sample')+action('비우기','clear','quiet'))+
+ E('workspace').innerHTML=header('실험 데이터',action('모의 데이터 불러오기','sample')+action('비우기','clear','quiet'))+
  '<details class="spec"><summary>실험 조건 · 상수</summary><div class="field-grid">'+def.spec.map(([k,l,u])=>field(l,k,p[k],u,'kspec')).join('')+'</div><div class="field-grid"><label>결과 표시 <select data-display="significant">'+option('유효숫자 3자리',3,p.significant)+option('유효숫자 2자리',2,p.significant)+'</select></label></div></details>'+
  groupTabs()+'<div class="section-heading"><h2>'+esc(g.name)+'</h2>'+'</div>'+
  (def.fields.length?'<div class="flow-set">'+def.fields.map(([k,l,u])=>field(l,k,g.f[k],u,'kfield')).join('')+'</div>':'')+
  def.tables.filter(tb=>!tb.ref).map(tb=>kitTable(tb,g)).join('')+
- '<div class="input-foot"><span class="note" id="kit-status"></span>'+action('결과 산출','page','primary','data-page="calc"')+'</div>';
+ '<div id="input-issues"></div><div class="input-foot"><span class="note" id="kit-status"></span>'+action('결과 산출','page','primary','data-page="calc"')+'</div>';
  kitUpdate();
 }
 function kitUpdate(){
@@ -83,6 +113,8 @@ function kitUpdate(){
  E('kit-status').textContent=def.status(g,kitCalc());
  for(const tb of def.tables)if(typeof tb.cols==='function')tb.cols(g).forEach(([l],j)=>{const th=E('kh-'+tb.key+'-'+j);if(th)th.firstChild.textContent=l});
  document.querySelectorAll('input[data-ktable][type="number"]').forEach(el=>el.setAttribute('aria-invalid',String(el.validity.badInput)));
+ document.querySelectorAll('[data-kfield],[data-kspec]').forEach(el=>el.setAttribute('aria-invalid','false'));
+ showIssues(kitIssues(g));
 }
 
 /* ── 결과 산출 ── */
@@ -92,27 +124,44 @@ function kitFormulas(g){return kitDef().formulas(g,kitCalc(g),project.spec)}
 const kitSub=s=>s.replace(/_\{([^}]+)\}/g,'<sub>$1</sub>');
 function kitCalcPage(){
  const def=kitDef(),g=activeGroup();
- E('workspace').innerHTML=header('결과 산출',action('계산식 복사','copy-formulas')+action('결과표 CSV','results-csv'))+groupTabs()+def.tables.filter(tb=>tb.ref).map(tb=>kitTable(tb,g)).join('')+'<div id="kit-results">'+kitResultSheets()+'</div>'+
+ E('workspace').innerHTML=header('결과 산출',action('표 복사','copy-tables')+action('계산식 복사','copy-formulas')+action('결과표 CSV','results-csv'))+groupTabs()+issueNotice(kitIssues(g))+def.tables.filter(tb=>tb.ref).map(tb=>kitTable(tb,g)).join('')+'<div id="kit-results">'+kitResultSheets()+'</div>'+
  '<h2 class="lin-title">계산 과정</h2><details class="formula-details"><summary><strong>'+esc(g.name)+'</strong></summary><div class="theory-body">'+kitFormulas(g).map(t=>'<div class="formula-line">'+kitSub(esc(t))+'</div>').join('')+'</div></details>';
 }
 
 /* ── 데이터 분석 ── */
+const hiddenData=new Set();
+const shownGroups=()=>{const v=project.groups.filter(g=>!hiddenData.has(g.id));return v.length?v:project.groups};
+const dataPicker=()=>project.groups.length<2?'':'<div class="data-pick"><span>비교할 데이터</span>'+project.groups.map(g=>'<label><input type="checkbox" data-pick="'+esc(g.id)+'"'+(shownGroups().includes(g)?' checked':'')+'> '+esc(g.name)+(g.temp&&!g.name.includes(g.temp+' ℃')?' ('+esc(g.temp)+' ℃)':'')+'</label>').join('')+'</div>';
 function kitGraphPage(){
  const def=kitDef();if(!def.charts.some(c=>c[0]===kitChart))kitChart=def.charts[0][0];
- E('workspace').innerHTML=header('데이터 분석',action('PNG 저장','graph-png')+action('SVG 저장','graph-svg'))+(def.fields.length||def.tables.length?groupTabs():'')+'<div class="chart-controls"><label for="kit-chart">그래프</label><select id="kit-chart">'+def.charts.map(([k,t])=>option(t,k,kitChart)).join('')+'</select></div><div id="graph-content"></div>';
+ E('workspace').innerHTML=header('데이터 분석',action('PNG 저장','graph-png')+action('SVG 저장','graph-svg'))+(def.fields.length||def.tables.length?groupTabs():'')+'<div class="chart-controls"><label for="kit-chart">그래프</label><select id="kit-chart">'+def.charts.map(([k,t])=>option(t,k,kitChart)).join('')+'</select></div>'+dataPicker()+'<div id="graph-content"></div>';
  kitGraph();
 }
 function kitGraph(){
- const def=kitDef(),out=def.chart(kitChart,project.groups.map(g=>({g,r:kitCalc(g)})),project.spec,{g:activeGroup(),r:kitCalc()});
+ const def=kitDef(),out=def.chart(kitChart,shownGroups().map(g=>({g,r:kitCalc(g)})),project.spec,{g:activeGroup(),r:kitCalc()});
  E('graph-content').innerHTML='<figure class="lin-figure">'+out.svg+(out.note?'<figcaption class="note">'+esc(out.note)+'</figcaption>':'')+'</figure>'+kSheets(kitSummary())+kitSources();
 }
 const kitSources=()=>{const s=kitDef().sources;return s?'<p class="lin-sources note">출처: '+s.map(([l,u])=>u?'<a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(l)+'</a>':esc(l)).join(' · ')+'</p>':''};
 
 /* ── 결과 검증 · 내보내기 · 이론 ── */
+const relErr=(x,ref)=>valid(x)&&valid(ref)&&ref!==0?(x-ref)/Math.abs(ref)*100:NaN;
+const checkSub=s=>esc(s).replace(/_([A-Za-z]+(?:,lm)?\d?)/g,'<sub>$1</sub>');
+/* rows: [item, experiment, reference, relative error (%), formula and condition] */
+function checkPage(rows,issues,tabs=true){
+ E('workspace').innerHTML=header('결과 검증',action('표 복사','copy-tables'))+(tabs?groupTabs():'')+issueList(issues)+
+ '<div class="data-wrap"><table class="data-table check-table"><thead><tr><th>항목</th><th>실험값</th><th>이론·문헌값</th><th>상대오차<span>%</span></th></tr></thead><tbody>'+
+ (rows.length?rows.map(([name,x,ref,err,how])=>'<tr><td>'+checkSub(name)+'</td><td>'+esc(String(x))+'</td><td>'+esc(String(ref))+'</td><td>'+(valid(err)?(err>0?'+':'')+err.toFixed(1):'—')+'</td></tr>').join(''):'<tr><td colspan="4">실험값을 입력하면 비교 결과가 표시됩니다.</td></tr>')+'</tbody></table></div>'+checkNotes(rows);
+}
+/* formulas and conditions stay folded, like the calculation steps; rows sharing one are listed together */
+function checkNotes(rows){
+ if(!rows.length)return '';
+ const notes=new Map();
+ for(const [name,,,,how] of rows)notes.set(how,[...(notes.get(how)||[]),name.replace(/ \([^()]*(\([^()]*\))?[^()]*\)$/,'')]);
+ return '<h2 class="lin-title">계산식 · 적용 조건</h2><details class="formula-details"><summary><strong>'+esc(activeGroup().name)+'</strong></summary><div class="theory-body">'+[...notes].map(([how,names])=>'<p class="check-note"><strong>'+checkSub(names.join(', '))+'</strong><br>'+checkSub(how)+'</p>').join('')+'</div></details>';
+}
 function kitVerifyPage(){
- const def=kitDef(),g=activeGroup(),entries=def.verify(g,kitCalc(),project.spec,project.groups.map(q=>({g:q,r:kitCalc(q)})));
- const state=s=>s===true?['good','입력 정상']:s===false?['warning','확인 필요']:['muted','검토 대상'];
- E('workspace').innerHTML=header('결과 검증')+groupTabs()+'<div class="verification-list">'+entries.map(([s,label,detail,question,items])=>'<div class="check-row"><span class="check-status '+state(s)[0]+'">'+state(s)[1]+'</span><div class="check-body"><strong>'+esc(label)+'</strong><p class="muted">'+esc(detail)+'</p>'+(question?'<details class="verify-hint"><summary>검토할 항목 보기</summary><div class="verify-prompt"><p class="verify-question">'+esc(question)+'</p><ul>'+(items||[]).map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></div></details>':'')+'</div></div>').join('')+'</div><p class="notice">검토 항목은 데이터 기반 규칙으로 제시되는 탐구 질문이며, 원인이나 결론을 자동으로 확정하지 않습니다.</p>';
+ const def=kitDef(),g=activeGroup();
+ checkPage(def.compare(g,kitCalc(),project.spec),kitIssues(g),def.fields.length+def.tables.length>0);
 }
 function kitExportPage(){E('workspace').innerHTML=header('내보내기')+'<div class="export-list">'+[['원자료','전체 조건의 입력값','CSV 다운로드','raw-csv'],['계산 결과표','결과표 전체','CSV 다운로드','results-csv'],['계산 과정','선택 조건의 계산식 및 대입 과정','텍스트 복사','copy-formulas'],['계산 과정','선택 조건의 계산식 및 대입 과정','TXT 다운로드','formula-txt'],['그래프','데이터 분석 그래프','데이터 분석','page'],['프로젝트','프로젝트 전체 데이터 백업','JSON 백업','backup']].map(([t,n,b,a])=>'<div class="export-row"><div><strong>'+t+'</strong><p class="note">'+n+'</p></div>'+action(b,a,'',a==='page'?'data-page="graph"':'')+'</div>').join('')+'</div>'}
 function kitTheoryPage(){E('workspace').innerHTML=header('실험 이론')+'<div class="theory-list">'+kitDef().theory.map(([t,f,b])=>'<details class="formula-details"><summary><h2>'+esc(t)+'</h2><span class="formula-line">'+f+'</span></summary><div class="theory-body">'+esc(b)+'</div></details>').join('')+'</div>'+kitSources()}
@@ -168,11 +217,16 @@ function kitResultsCSV(){
  project.groups.forEach(g=>{rows.push([kitSection(g)]);def.results(g,kitCalc(g),project.spec).forEach(add)});kitSummary().forEach(add);
  exportFile(safeName(project.name)+'_results.csv',csv(rows),'text/csv;charset=utf-8');
 }
+/* Simulated data is added beside the student's tabs; only untouched tabs are replaced. */
+function addSimulated(groups,blank){
+ const kept=project.groups.filter(g=>!g.name.startsWith('모의')&&!blank(g));
+ project.groups=[...kept,...groups];groupIndex=kept.length;save();render();
+ notify('모의 데이터를 불러왔습니다. 실제 측정값이 아닙니다.');
+}
 function kitSample(){
- const def=kitDef();if(!confirm('예시 데이터로 모든 조건의 입력값을 교체할까요?'))return;
- Object.assign(project.spec,def.sample.spec||{});
- project.groups=def.sample.groups.map(g=>kitGroup(def,g.name+' (예시)',g.f,g.t));
- groupIndex=0;save();render();
+ const def=kitDef(),empty=kitGroup(def,'');
+ const blank=g=>def.fields.every(([k])=>g.f[k]===empty.f[k]||def.groups.some(d=>String(d.f?.[k]??'')===g.f[k]))&&def.tables.every(tb=>tb.ref||JSON.stringify(g.t[tb.key])===JSON.stringify(empty.t[tb.key]));
+ addSimulated(def.simulate(project.spec).map(o=>kitGroup(def,o.name,o.f,o.t)),blank);
 }
 function kitModule(def){
  KIT_DEFS[def.id]=def;
@@ -183,9 +237,9 @@ function kitModule(def){
   actions:{
    'create-group':()=>{const name=E('group-name').value.trim();if(!name)return;project.groups.push(kitGroup(def,name));groupIndex=project.groups.length-1;E('dialog').close();save();render()},
    sample:kitSample,
-   clear:()=>{if(!confirm('선택 조건의 측정값을 비울까요?'))return;const g=activeGroup(),o=kitGroup(def,g.name.replace(' (예시)',''));g.name=o.name;g.f=o.f;g.t=o.t;save();render()},
+   clear:()=>{if(!confirm('선택 조건의 측정값을 비울까요?'))return;const g=activeGroup(),name=g.name.replace(' (예시)','').replace(/^모의 데이터/,'').replace(/^모의 /,'').trim(),preset=def.groups.find(d=>d.name===name),o=kitGroup(def,name&&!name.startsWith('(')?name:'데이터 '+(groupIndex+1),preset?.f);g.name=o.name;g.f=o.f;g.t=o.t;save();render()},
    'add-row':b=>{const k=b.dataset.ktable,g=activeGroup(),rows=g.t[k];if(rows.length>=200){notify('행은 최대 200개까지 지원합니다.');return}rows.push(rows[0].map(()=>''));save();render()},
-   'del-row':b=>{const rows=activeGroup().t[b.dataset.ktable],i=Number(b.dataset.row);if(rows.length>1&&confirm((i+1)+'번째 행을 삭제할까요?')){rows.splice(i,1);save();render()}},
+   'pop-row':b=>{const rows=activeGroup().t[b.dataset.ktable];if(rows.length>1&&confirm(rows.length+'번째 행을 삭제할까요?')){rows.pop();save();render()}},
    'sim-reset':()=>{kitSim={};kitSimPage()},
    'raw-csv':kitRawCSV,'results-csv':kitResultsCSV
   }

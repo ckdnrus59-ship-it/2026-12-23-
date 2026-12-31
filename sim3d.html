@@ -76,6 +76,25 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;bac
 </style>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+/* Without 3D support, show the same flow and temperatures as a flat diagram. */
+(function(){
+ var ok=false;try{ok=!!(window.THREE&&THREE.OrbitControls&&document.createElement('canvas').getContext('webgl'))}catch(e){}
+ if(ok)return;
+ addEventListener('message',function(e){
+  var d=e.source===parent&&e.data&&e.data.lapSim;if(!d)return;
+  var f=function(v){return Number.isFinite(v)?v.toFixed(1)+' °C':'—'},c=!!d.counter,o=d.out||{};
+  var t=function(x,y,s,color){return '<text x="'+x+'" y="'+y+'" text-anchor="middle" font-size="14" fill="'+(color||'#202124')+'">'+s+'</text>'};
+  document.body.innerHTML='<p style="margin:8px;font:13px sans-serif;color:#42464D">이 환경에서는 3D를 표시할 수 없어 흐름도를 보여줍니다.</p><svg viewBox="0 0 600 220" style="width:100%;max-width:700px;display:block;margin:auto;font-family:sans-serif">'+
+   '<rect x="90" y="70" width="420" height="80" rx="8" fill="#eef3ff" stroke="#42464D"/><rect x="60" y="98" width="480" height="24" fill="#f8e3d8" stroke="#42464D"/>'+
+   t(300,115,'온수 →','#CF5C28')+t(300,90,c?'← 냉수':'냉수 →','#0057FF')+
+   t(80,185,'온수 입구 '+f(d.hi),'#CF5C28')+t(520,185,'온수 출구 '+f(o.ho),'#CF5C28')+
+   t(c?520:80,45,'냉수 입구 '+f(d.ci),'#0057FF')+t(c?80:520,45,'냉수 출구 '+f(o.co),'#0057FF')+
+   t(300,210,d.valid?'전열량 '+(o.q/1000).toFixed(2)+' kW':'조건을 확인하세요.')+'</svg>';
+  parent.postMessage({lapSimHeight:document.body.scrollHeight+16},'*');
+ });
+})();
+</script>
 </head>
 <body>
 <div id="app">

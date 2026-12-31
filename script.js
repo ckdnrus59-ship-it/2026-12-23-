@@ -9,7 +9,7 @@ const MW={counter:'향류',parallel:'병류'};
 const blankRows=()=>Array.from({length:3},()=>['','','','']);
 const blankMode=()=>({hot:'',cold:'',rows:blankRows()});
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
-const blankGroup=(name='우리 조')=>({id:uid(),name,modes:{counter:blankMode(),parallel:blankMode()}});
+const blankGroup=(name='데이터 1')=>({id:uid(),name,modes:{counter:blankMode(),parallel:blankMode()}});
 const DEFAULTS={di:'14.28',do:'15.88',length:'1500',density:'1.00',cp:'4184',temperaturePlaces:1,significant:3};
 const MODULES={heat:{name:'이중관식 열교환기',category:'열전달',create:name=>({version:1,id:uid(),module:'heat',name,updated:new Date().toISOString(),spec:clone(DEFAULTS),groups:[blankGroup()]}),example:'예: 4주차 열교환기'},linear:LINEAR,adsorb:ADSORB,...KIT_MODULES};
 function specValues(spec){
@@ -19,6 +19,29 @@ function specValues(spec){
 }
 function lmtd(a,b){if(!(a>0&&b>0))return NaN;let rel=(a-b)/b;return Math.abs(rel)<1e-8?(a+b)/2:(a-b)/Math.log1p(rel)}
 function averages(mode){const rows=mode.rows.map(r=>r.map(N));if(!rows.length||!rows.every(r=>r.every(v=>valid(v)&&v>=0&&v<100)))return null;return [0,1,2,3].map(i=>rows.reduce((s,r)=>s+r[i],0)/rows.length)}
+/* Per-trial checks, so one odd reading is not hidden by the average. */
+function heatIssues(g){
+ const out=[],name=['T₁','T₂','t₁','t₂'];
+ for(const k of Object.keys(MW)){
+  const m=g.modes[k],sel=(i,j)=>'[data-mode="'+k+'"][data-row="'+i+'"][data-col="'+j+'"]',rows=m.rows.map(r=>r.map(N));
+  for(const [f,label] of [['hot','온수'],['cold','냉수']])if(String(m[f]).trim()!==''&&!(N(m[f])>0))out.push(['[data-flow="'+k+'-'+f+'"]',MW[k]+' '+label+' 유량은 0보다 커야 함',k]);
+  rows.forEach((v,i)=>{
+   const at=MW[k]+' '+(i+1)+'회';
+   v.forEach((x,j)=>{if(valid(x)&&!(x>=0&&x<100))out.push([sel(i,j),at+' '+name[j]+': 0~100 °C를 벗어남',k])});
+   if(!v.every(valid))return;
+   const [hi,ho,co,ci]=v;
+   if(hi<=ho)out.push([sel(i,1),at+': 온수 출구가 입구 이상',k]);
+   if(co<=ci)out.push([sel(i,2),at+': 냉수 출구가 입구 이하',k]);
+   if(!(hi-(k==='counter'?co:ci)>0&&ho-(k==='counter'?ci:co)>0))out.push([sel(i,2),at+': 단말 온도차가 0 이하 (대수평균온도차 불성립)',k]);
+  });
+  for(let j=0;j<4;j++){
+   const col=rows.map(r=>r[j]).filter(valid);if(col.length<3)continue;
+   const s=col.slice().sort((a,b)=>a-b),med=(s[(s.length-1)>>1]+s[s.length>>1])/2;
+   rows.forEach((r,i)=>{if(valid(r[j])&&Math.abs(r[j]-med)>3)out.push([sel(i,j),MW[k]+' '+(i+1)+'회 '+name[j]+': 다른 회차와 3 °C 넘게 차이',k])});
+  }
+ }
+ return out;
+}
 function calculate(mode,key,spec){
  const avg=averages(mode),vh=N(mode.hot),vc=N(mode.cold),p=specValues(spec);
  if(!avg||!(valid(vh)&&valid(vc)&&vh>0&&vc>0)||!p)return {ok:false,avg,reason:!p?'장치 규격 및 물성값 확인':!(valid(vh)&&valid(vc)&&vh>0&&vc>0)?'유량 입력 필요':'모든 온도 측정값 입력 필요'};
@@ -64,7 +87,8 @@ const B=(label,action,c='',extra='')=>'<button type="button" class="'+c+'" data-
 const action=(label,action,c='',extra='')=>B(esc(label),action,c,extra);
 const STORE='lap-mate-product-v1';let projects=[],project=null,groupIndex=0,page='data',storageOK=true,dialogMode='',chartMode='profile',xMetric='vh',yMetric='U',flowFilter='both',profileMode='counter',simMode='counter',simState=null,activePlot=null;
 try{const raw=JSON.parse(localStorage.getItem(STORE)||'[]');projects=Array.isArray(raw)?raw.map(safeProject).filter(Boolean):[]}catch(e){storageOK=false}
-function save(){if(project){project.updated=new Date().toISOString();project.view={chartMode,xMetric,yMetric,flowFilter,profileMode,simMode};}try{localStorage.setItem(STORE,JSON.stringify(projects));storageOK=true}catch(e){storageOK=false}if(E('save-status'))E('save-status').textContent=storageOK?'로컬 저장됨':'저장 불가 · 백업 필요'}
+function save(){if(project){project.updated=new Date().toISOString();project.view={chartMode,xMetric,yMetric,flowFilter,profileMode,simMode};}try{localStorage.setItem(STORE,JSON.stringify(projects));storageOK=true}catch(e){storageOK=false}if(E('save-status'))E('save-status').textContent=saveText()}
+function saveText(){if(!storageOK)return '저장 불가 · 백업 필요';const d=new Date(project?.updated);return '이 브라우저에 저장'+(isNaN(d)?'':' · '+d.toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}))}
 function notify(s){const t=E('toast');t.textContent=s;t.hidden=false;clearTimeout(notify.timer);notify.timer=setTimeout(()=>t.hidden=true,2600)}
 function activeGroup(){return project.groups[groupIndex]}
 function result(key,g=activeGroup()){return calculate(g.modes[key],key,project.spec)}
@@ -75,18 +99,21 @@ const fmtQ=x=>sig(x/1000);
 function val(n){return esc(n)}
 function exportFile(filename,content,type='text/plain;charset=utf-8'){const blob=content instanceof Blob?content:new Blob([content],{type});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function safeName(s){return s.replace(/[\\/:*?"<>|]/g,'_').slice(0,80)||'LAP_MATE'}
-function backup(){if(!project)return;exportFile(safeName(project.name)+'.lapmate.json',JSON.stringify(project,null,2),'application/json')}
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const backupName=p=>safeName(p.name+'_'+MODULES[p.module].name)+'_'+today()+'.lapmate.json';
+function backup(){if(!project)return;exportFile(backupName(project),JSON.stringify(project,null,2),'application/json')}
 function home(){project=null;page='data';groupIndex=0;render()}
 function openProject(id){project=projects.find(p=>p.id===id);if(!project)return;groupIndex=0;page='data';chartMode=project.view?.chartMode||'profile';profileMode=project.view?.profileMode||'counter';xMetric=project.view?.xMetric||'vh';yMetric=project.view?.yMetric||'U';flowFilter=project.view?.flowFilter||'both';simMode=project.view?.simMode||'counter';simState=null;render()}
 function render(){
  E('rail').hidden=!project;E('main').className=project?'work':'home';E('trail').textContent=project?project.name+' / '+MODULES[project.module].name:'내 실험';
- E('header-end').innerHTML=project?'<span class="note" id="save-status">'+(storageOK?'로컬 저장됨':'저장 불가 · 백업 필요')+'</span>'+action('프로젝트 백업','backup','quiet')+action('내 실험','home','quiet'):'';
+ E('header-end').innerHTML=project?'<span class="note" id="save-status">'+saveText()+'</span>'+action('프로젝트 백업','backup','quiet')+action('내 실험','home','quiet'):'';
  if(!project){renderHome();return}
  E('rail').innerHTML=B(icon('collapse'),'collapse','collapse-button','aria-label="도구 메뉴 접기/펼치기"')+[
  ['data','table','실험 데이터'],['calc','calculator','결과 산출'],['graph','chart-line','데이터 분석'],['verify','arrows-exchange','결과 검증'],['export','file-text','내보내기'],['theory','book','실험 이론'],['sim','sliders','시뮬레이터']
  ].filter(([k])=>!MODULES[project.module].pages||MODULES[project.module].pages[k]).map(([k,i,t])=>(k==='theory'?'<div class="tool-sep"></div>':'')+'<button class="tool" title="'+t+'" aria-label="'+t+'" aria-current="'+(page===k)+'" data-action="page" data-page="'+k+'"><span class="icon-tile">'+icon(i)+'</span><span class="tool-label">'+t+'</span></button>').join('');
  E('main').innerHTML='<div class="workspace" id="workspace"></div>';
  const fn=(MODULES[project.module].pages||{data:renderData,calc:renderCalc,graph:renderGraph,verify:renderVerify,export:renderExport,theory:renderTheory,sim:renderSim})[page];fn();
+ if(page==='sim')E('workspace').insertAdjacentHTML('beforeend','<p class="safety">안전: '+SAFETY[project.module]+'</p>');
 }
 function renderHome(){
  const available=projects.slice().sort((a,b)=>b.updated.localeCompare(a.updated));
@@ -94,24 +121,25 @@ function renderHome(){
 }
 function showDialog(html){E('dialog').innerHTML=html;E('dialog').showModal()}
 let newModule='heat';
+const SAFETY={heat:'항온조와 온수 배관은 뜨거우니 화상에 주의합니다.',linear:'히터와 고온부 시편은 화상 위험이 있으니 식힌 뒤 분해합니다.',adsorb:'아세트산과 NaOH를 다룰 때 보안경과 장갑을 착용합니다.',diffusion:'아세톤은 인화성이므로 화기를 멀리하고 환기합니다.',vle:'메탄올은 인화성·독성 물질입니다. 직화를 피하고 환기합니다.',crystal:'뜨거운 용액과 유리기구에 주의하고, 유기용매는 후드에서 다룹니다.',extract:'CH₂Cl₂는 후드에서 다루고, 분별깔때기는 자주 압력을 빼 줍니다.',fuelcell:'메탄올은 인화성·독성 물질입니다. 피부 접촉과 증기 흡입을 피합니다.'};
 const WEEKS={linear:2,heat:4,adsorb:6,diffusion:7,vle:9,crystal:12,extract:13,fuelcell:14};
 function newProject(){dialogMode='select';showDialog('<h2>실험 선택</h2>'+Object.entries(MODULES).sort(([a],[b])=>WEEKS[a]-WEEKS[b]).map(([id,m],i)=>'<button class="module" data-action="choose" data-module="'+id+'"><span><strong>'+(i+1)+'. '+m.name+'</strong><small>'+m.category+'</small></span><span>›</span></button>').join('')+'<div class="actions">'+action('취소','close','quiet')+'</div>')}
 function chooseModule(id){newModule=id;const m=MODULES[id];dialogMode='create';E('dialog').innerHTML='<h2>새 실험</h2><p class="muted">'+m.name+'</p><label for="project-name">프로젝트 이름</label><input id="project-name" class="text" placeholder="'+m.example+'" maxlength="100"><p id="dialog-error" class="error-msg"></p><div class="actions">'+action('이전','choose-back','quiet')+action('실험 시작','create','primary')+'</div>';E('project-name').focus()}
 function createProject(){const name=E('project-name').value.trim();if(!name){E('dialog-error').textContent='이름을 입력하세요.';return}const p=MODULES[newModule].create(name);projects.push(p);E('dialog').close();openProject(p.id);save()}
 function groupTabs(){return '<div class="group-tabs">'+project.groups.map((g,i)=>{const del=project.groups.length>1;return '<span class="tab-wrap'+(del?' has-del':'')+'">'+action(g.name,'group','group-tab','data-index="'+i+'" aria-pressed="'+(i===groupIndex)+'"')+(del?'<button type="button" class="tab-del" data-action="delete-group" data-index="'+i+'" title="'+esc(g.name)+' 삭제" aria-label="'+esc(g.name)+' 삭제">×</button>':'')+'</span>'}).join('')+action('+ 비교 데이터','add-group','quiet')+'</div>'}
 function header(title,actions=''){return '<div class="heading"><h1>'+title+'</h1><div class="actions">'+actions+'</div></div>'}
-function statusMode(k){let r=result(k);return r.ok?'<span class="good">계산 가능</span>':'<span class="'+(r.condition?'warning':'muted')+'">'+esc(r.reason)+'</span>'}
+function statusMode(k){let r=result(k);return r.ok?'':'<span class="'+(r.condition?'warning':'muted')+'">'+esc(r.reason)+'</span>'}
 function field(label,key,v,u,kind='spec',extra=''){return '<div class="field"><label for="'+kind+'-'+key+'">'+label+'</label><input class="number" type="number" step="any" id="'+kind+'-'+key+'" data-'+kind+'="'+key+'" value="'+val(v)+'" '+extra+'><span class="unit">'+u+'</span></div>'}
 function renderData(){
  let g=activeGroup(),p=project.spec;
- E('workspace').innerHTML=header('실험 데이터',action('예시 데이터 불러오기','sample')+action('비우기','clear','quiet'))+groupTabs()+
+ E('workspace').innerHTML=header('실험 데이터',action('모의 데이터 불러오기','sample')+action('비우기','clear','quiet'))+groupTabs()+
  '<details class="spec"><summary>실험 조건 · 장치 및 물성</summary><div class="field-grid">'+field('전열 길이','length',p.length,'mm')+field('내관 안지름','di',p.di,'mm')+field('내관 바깥지름','do',p.do,'mm')+field('물 밀도 ρ','density',p.density,'kg/L')+field('물 비열 Cₚ','cp',p.cp,'J/(kg·K)')+'</div><p class="note">장치 규격은 제공한 실험 보고서 기준입니다. 물성값은 일정 밀도·비열 가정이며, 실험 지침에 맞춰 수정하세요.</p><div class="field-grid"><label>온도 표시 <select data-display="temperaturePlaces"><option value="1" '+(dp()===1?'selected':'')+'>소수 첫째 자리</option><option value="0" '+(dp()===0?'selected':'')+'>정수</option></select></label><label>계산 결과 <select data-display="significant"><option value="3" '+(p.significant===3?'selected':'')+'>유효숫자 3자리</option><option value="2" '+(p.significant===2?'selected':'')+'>유효숫자 2자리</option></select></label></div></details>'+
- '<div class="section-heading"><h2>'+esc(g.name)+'</h2>'+'</div><div class="measurement-grid">'+Object.keys(MW).map(k=>measurement(k,g.modes[k])).join('')+'</div><div class="input-foot"><span class="note">엑셀의 연속 셀을 복사해 측정표에 붙여넣을 수 있습니다.</span>'+action('결과 산출','page','primary','data-page="calc"')+'</div>';
+ '<div class="section-heading"><h2>'+esc(g.name)+'</h2>'+'</div><div class="measurement-grid">'+Object.keys(MW).map(k=>measurement(k,g.modes[k])).join('')+'</div><div id="input-issues"></div><div class="input-foot"><span class="note">엑셀의 연속 셀을 복사해 측정표에 붙여넣을 수 있습니다.</span>'+action('결과 산출','page','primary','data-page="calc"')+'</div>';
  updateData();
 }
 function measurement(k,m){
  const head=['T₁','T₂','t₁','t₂'],desc=['온수 입구','온수 출구','냉수 출구','냉수 입구'];
- return '<section><div class="section-heading"><h2>'+MW[k]+'</h2><span class="note" id="status-'+k+'"></span></div><div class="flow-set">'+field('온수 유량',k+'-hot',m.hot,'L/min','flow')+field('냉수 유량',k+'-cold',m.cold,'L/min','flow')+'</div><div class="data-wrap"><table class="data-table"><thead><tr><th>회차</th>'+head.map((h,i)=>'<th>'+h+' (°C)<span>'+desc[i]+'</span></th>').join('')+'</tr></thead><tbody>'+m.rows.map((r,i)=>'<tr><td>'+(i+1)+'</td>'+r.map((v,j)=>'<td><input class="cell" type="number" step="any" data-mode="'+k+'" data-row="'+i+'" data-col="'+j+'" value="'+val(v)+'" aria-label="'+MW[k]+' '+(i+1)+'회 '+desc[j]+'"></td>').join('')+'</tr>').join('')+'</tbody></table></div><div class="input-foot"><button class="quiet" data-action="add-row" data-mode="'+k+'">+ 회차 추가</button><button class="quiet" data-action="remove-row" data-mode="'+k+'" '+(m.rows.length<=1?'disabled':'')+'>마지막 회차 삭제</button></div></section>';
+ return '<section><div class="section-heading"><h2>'+MW[k]+'</h2><span class="note" id="status-'+k+'"></span></div><div class="flow-set">'+field('온수 유량',k+'-hot',m.hot,'L/min','flow')+field('냉수 유량',k+'-cold',m.cold,'L/min','flow')+'</div><div class="data-wrap"><table class="data-table"><thead><tr><th>회차</th>'+head.map((h,i)=>'<th>'+h+' (°C)<span>'+desc[i]+'</span></th>').join('')+'</tr></thead><tbody>'+m.rows.map((r,i)=>'<tr><td>'+(i+1)+'</td>'+r.map((v,j)=>'<td><input class="cell" type="number" step="any" data-mode="'+k+'" data-row="'+i+'" data-col="'+j+'" value="'+val(v)+'" aria-label="'+MW[k]+' '+(i+1)+'회 '+desc[j]+'"></td>').join('')+'</tr>').join('')+'</tbody></table></div><div class="input-foot row-tools"><button class="quiet" data-action="add-row" data-mode="'+k+'">+ 회차 추가</button><button class="quiet" data-action="remove-row" data-mode="'+k+'" '+(m.rows.length<=1?'disabled':'')+'>− 회차 삭제</button></div></section>';
 }
 function updateData(){
  for(const k of Object.keys(MW)){
@@ -121,6 +149,7 @@ function updateData(){
  }
  document.querySelectorAll('[data-mode][data-row]').forEach(el=>{let v=N(el.value);el.setAttribute('aria-invalid',String(el.value!==''&&!(valid(v)&&v>=0&&v<100)))});
  document.querySelectorAll('[data-flow]').forEach(el=>el.setAttribute('aria-invalid',String(el.value!==''&&!(N(el.value)>0))));
+ showIssues(heatIssues(activeGroup()));
 }
 function afterEdit(){save();if(page==='data')(MODULES[project.module].update||updateData)()}
 const cols=[['qh','온수 방출열','kW',fmtQ],['qc','냉수 흡수열','kW',fmtQ],['q','평균 전열량','kW',fmtQ],['lm','대수평균온도차','K',fmtTemp],['Ui','내표면 기준 Uᵢ','W/(m²·K)',sig],['Uo','외표면 기준 Uₒ','W/(m²·K)',sig],['U','평균면적 기준 U','W/(m²·K)',sig]];
@@ -147,11 +176,11 @@ function formulaLines(key,r){
  'U = q̄/(AₘΔTₗₘ) ≈ '+w(r.q)+'/('+n(p.Am)+' × '+f(r.lm)+') ≈ '+n(r.U)+' W/(m²·K)'
  ];
 }
-function renderCalc(){E('workspace').innerHTML=header('결과 산출',action('계산식 복사','copy-formulas')+action('결과표 CSV','results-csv'))+groupTabs()+'<div class="section">'+calcTable()+'</div><h2>계산 과정</h2>'+Object.keys(MW).map(k=>'<details class="formula-details"><summary><strong>'+MW[k]+'</strong></summary><div class="theory-body">'+formulaLines(k,result(k)).map(l=>'<div class="formula-line">'+esc(l)+'</div>').join('')+'</div></details>').join('')+'<p class="notice">대입값과 결과는 표시용 반올림(≈)을 적용하며 내부 계산은 원정밀도를 유지합니다. U는 산술평균 전열면적 Aₘ 기준이며 열수지 불일치 시 검증이 필요합니다.</p>'}
+function renderCalc(){E('workspace').innerHTML=header('결과 산출',action('표 복사','copy-tables')+action('계산식 복사','copy-formulas')+action('결과표 CSV','results-csv'))+groupTabs()+issueNotice(heatIssues(activeGroup()))+'<div class="section">'+calcTable()+'</div><h2>계산 과정</h2>'+Object.keys(MW).map(k=>'<details class="formula-details"><summary><strong>'+MW[k]+'</strong></summary><div class="theory-body">'+formulaLines(k,result(k)).map(l=>'<div class="formula-line">'+esc(l)+'</div>').join('')+'</div></details>').join('')+'<p class="notice">대입값과 결과는 표시용 반올림(≈)을 적용하며 내부 계산은 원정밀도를 유지합니다. U는 산술평균 전열면적 Aₘ 기준이며 열수지 불일치 시 검증이 필요합니다.</p>'}
 const metrics={vh:['온수 유량','L/min',x=>x, x=>sig(x)],vc:['냉수 유량','L/min',x=>x,x=>sig(x)],q:['평균 전열량','kW',x=>x/1000,fmtQ],lm:['대수평균온도차','K',x=>x,fmtTemp],U:['총괄전열계수','W/(m²·K)',x=>x,sig],hi:['온수 입구','°C',x=>x,fmtTemp],ho:['온수 출구','°C',x=>x,fmtTemp],ci:['냉수 입구','°C',x=>x,fmtTemp],co:['냉수 출구','°C',x=>x,fmtTemp],imbalance:['열수지 차이','%',x=>x,x=>round(x,1)]};
 function option(label,value,current){return '<option value="'+value+'" '+(value===current?'selected':'')+'>'+label+'</option>'}
 const metricOptions=k=>Object.entries(metrics).map(([id,m])=>option(m[0],id,k)).join('');
-function allResults(){return project.groups.flatMap((g,i)=>Object.keys(MW).map(k=>({g:g.name,k,i,r:result(k,g)}))).filter(x=>x.r.ok)}
+function allResults(){return shownGroups().flatMap((g,i)=>Object.keys(MW).map(k=>({g:g.name,k,i,r:result(k,g)}))).filter(x=>x.r.ok)}
 function svgNode(tag,attrs,content=''){return '<'+tag+' '+Object.entries(attrs).map(([k,v])=>k+'="'+esc(v)+'"').join(' ')+'>'+esc(content)+'</'+tag+'>'}
 function bounds(vals,force){
  if(force)return force;
@@ -183,7 +212,7 @@ function drawChart({series,xLabel,yLabel,category=[],xForce=null,yForce=null,leg
  activePlot=svg;return svg;
 }
 function renderGraph(){
- E('workspace').innerHTML=header('데이터 분석',action('PNG 저장','graph-png')+action('SVG 저장','graph-svg'))+groupTabs()+'<div class="chart-controls"><label for="chart-mode">그래프</label><select id="chart-mode">'+[['profile','온도 분포'],['q','조건별 전열량'],['U','조건별 총괄전열계수'],['lm','조건별 대수평균온도차'],['custom','사용자 지정']].map(([k,t])=>option(t,k,chartMode)).join('')+'</select><span id="chart-extra"></span></div><div id="graph-content"></div>';graphControls();graphContent();
+ E('workspace').innerHTML=header('데이터 분석',action('PNG 저장','graph-png')+action('SVG 저장','graph-svg'))+groupTabs()+'<div class="chart-controls"><label for="chart-mode">그래프</label><select id="chart-mode">'+[['profile','온도 분포'],['q','조건별 전열량'],['U','조건별 총괄전열계수'],['lm','조건별 대수평균온도차'],['custom','사용자 지정']].map(([k,t])=>option(t,k,chartMode)).join('')+'</select><span id="chart-extra"></span></div>'+dataPicker()+'<div id="graph-content"></div>';graphControls();graphContent();
 }
 function graphControls(){E('chart-extra').innerHTML=chartMode==='profile'?'<label>흐름 <select id="profile-mode">'+Object.keys(MW).map(k=>option(MW[k],k,profileMode)).join('')+'</select></label>':chartMode==='custom'?'<label>X축 <select id="xmetric">'+metricOptions(xMetric)+'</select></label> <label>Y축 <select id="ymetric">'+metricOptions(yMetric)+'</select></label> <label>계열 <select id="filter">'+option('전체','both',flowFilter)+option('향류','counter',flowFilter)+option('병류','parallel',flowFilter)+'</select></label>':''}
 function graphContent(){
@@ -195,53 +224,23 @@ function graphContent(){
   note='마커는 측정 평균값입니다. 점선은 두 끝점의 연결선이며 중간 구간의 실측 온도가 아닙니다.';
  }else{
   const custom=chartMode==='custom',m=metrics[custom?yMetric:chartMode],xM=metrics[xMetric],arr=allResults().filter(o=>!custom||flowFilter==='both'||flowFilter===o.k);
-  const groupLabels=project.groups.map(g=>g.name.length>9?g.name.slice(0,8)+'…':g.name);
+  const groupLabels=shownGroups().map(g=>g.name.length>9?g.name.slice(0,8)+'…':g.name);
   const series=Object.keys(MW).map(k=>({label:MW[k],color:k==='counter'?'#202124':'#777',shape:k==='counter'?'circle':'triangle',points:arr.filter(o=>o.k===k).map(o=>({x:custom?xM[2](o.r[xMetric]):o.i+(k==='counter'?-.065:.065),y:m[2](o.r[custom?yMetric:chartMode]),label:o.g+' '+MW[k]+' '+m[3](o.r[custom?yMetric:chartMode])+' '+m[1]}))}));
-  graph=drawChart({series,xLabel:custom?xM[0]+' ('+xM[1]+')':'실험 그룹',yLabel:m[0]+' ('+m[1]+')',category:custom?[]:groupLabels,xForce:custom?null:[-.5,Math.max(.5,project.groups.length-.5),1]});
+  graph=drawChart({series,xLabel:custom?xM[0]+' ('+xM[1]+')':'실험 그룹',yLabel:m[0]+' ('+m[1]+')',category:custom?[]:groupLabels,xForce:custom?null:[-.5,Math.max(.5,shownGroups().length-.5),1]});
   if(custom){table='<table class="result-table"><thead><tr><th>그룹</th><th>X ('+xM[1]+')</th><th>Y ('+m[1]+')</th></tr></thead><tbody>'+arr.map(o=>'<tr><td>'+esc(o.g)+' · '+MW[o.k]+'</td><td>'+xM[3](o.r[xMetric])+'</td><td>'+m[3](o.r[yMetric])+'</td></tr>').join('')+'</tbody></table>'}
-  else{table='<table class="result-table"><thead><tr><th>그룹</th><th>향류 ('+m[1]+')</th><th>병류 ('+m[1]+')</th></tr></thead><tbody>'+project.groups.map(g=>'<tr><td>'+esc(g.name)+'</td>'+Object.keys(MW).map(k=>{let r=result(k,g);return '<td>'+(r.ok?m[3](r[chartMode]):'—')+'</td>'}).join('')+'</tr>').join('')+'</tbody></table>'}
+  else{table='<table class="result-table"><thead><tr><th>그룹</th><th>향류 ('+m[1]+')</th><th>병류 ('+m[1]+')</th></tr></thead><tbody>'+shownGroups().map(g=>'<tr><td>'+esc(g.name)+'</td>'+Object.keys(MW).map(k=>{let r=result(k,g);return '<td>'+(r.ok?m[3](r[chartMode]):'—')+'</td>'}).join('')+'</tr>').join('')+'</tbody></table>'}
   note='데이터는 반올림 전의 값으로 그립니다. 독립 실험 조건 사이의 보간은 하지 않습니다.';
  }
  E('graph-content').innerHTML='<div class="plot-grid"><figure>'+graph+'<figcaption class="note">'+note+'</figcaption></figure><div class="plot-side"><div class="section-heading"><h2>비교 데이터</h2></div>'+table+'</div></div>';
 }
-function verificationHint(question,items){return {question,items}}
 function renderVerify(){
- const p=specValues(project.spec),group=activeGroup();
- let entries=[{ok:!!p,label:'장치 및 물성 입력',detail:p?'지름, 길이, 밀도 및 비열 입력 유효':'양수 및 바깥지름 > 안지름 조건 확인',hint:p?null:verificationHint('장치 규격과 물성값은 어떤 근거로 입력했나요?',['실험 장치의 규격표와 입력값을 비교하세요.','mm, kg/L, J/(kg·K) 단위를 확인하세요.','내관 안지름과 바깥지름을 구분했나요?'])}];
+ const group=activeGroup(),rows=[];
  for(const k of Object.keys(MW)){
-  const r=result(k),m=group.modes[k],mode=MW[k];
-  let hint=null;
-  if(!r.ok){
-   const items=[];
-   if(!p)items.push('실험 조건에서 누락되거나 잘못 입력된 장치 규격, 물성값을 확인하세요.');
-   if(!(valid(N(m.hot))&&N(m.hot)>0&&valid(N(m.cold))&&N(m.cold)>0))items.push('두 유체의 유량과 유량계 단위(L/min)를 원자료와 비교하세요.');
-   if(!averages(m))items.push('모든 회차의 온수 입구·출구와 냉수 입구·출구 온도가 기록되었는지 확인하세요.');
-   if(r.condition)items.push('온수 입구·출구와 냉수 입구·출구 표기가 실제 측정 위치와 일치하나요?',mode+'에서 양쪽 단말 온도차를 올바르게 짝지었나요?');
-   hint=verificationHint('계산을 진행하려면 어떤 측정값이나 가정을 다시 확인해야 할까요?',items);
-  }
-  entries.push({ok:r.ok,label:mode+' · 측정값 및 단말 온도차',detail:r.ok?'계산에 필요한 입력 조건 충족':r.reason,hint});
-  if(!r.ok)continue;
-  const diff=r.qh-r.qc,nonzero=Math.abs(diff)>Number.EPSILON*16*Math.max(Math.abs(r.qh),Math.abs(r.qc),1);
-  const balanceHint=nonzero?verificationHint('온수가 방출한 열량과 냉수가 흡수한 열량의 차이를 무엇으로 설명할 수 있을까요?',[
-    diff>0?'주변과 열을 주고받을 가능성을 확인할 실험 또는 관찰 기록이 있나요?':'냉수의 흡수열이 더 크게 계산된 경우, 측정 및 계산 조건에서 무엇을 먼저 확인해야 할까요?',
-    '온도계와 유량계의 측정 불확도는 열량 차이에 어느 정도 영향을 줄 수 있나요?',
-    '정상상태 도달을 판단할 수 있는 시간별 온도 또는 반복 측정 기록이 있나요?',
-    '유량, 질량유량, 비열, 온도차의 단위와 계산식을 다시 확인해 보세요.'
-   ]):null;
-  entries.push({ok:null,label:mode+' · 에너지 수지',detail:'온수 '+fmtQ(r.qh)+' kW / 냉수 '+fmtQ(r.qc)+' kW · 차이 '+fmtQ(Math.abs(diff))+' kW ('+round(r.imbalance,1)+'%, 평균 열량 기준)',hint:balanceHint});
+  const r=result(k);if(!r.ok)continue;
+  const tiny=Math.abs(r.qh-r.qc)<=Number.EPSILON*16*Math.max(Math.abs(r.qh),Math.abs(r.qc),1);
+  rows.push([MW[k]+' 열량 (kW)','냉수 '+fmtQ(r.qc),'온수 '+fmtQ(r.qh),tiny?0:relErr(r.qc,r.qh),'q = ṁCpΔT. 외부 열손실이 없으면 두 값이 같음']);
  }
- const c=result('counter'),pa=result('parallel');
- if(c.ok&&pa.ok){
-  const ratio=(pa.q-c.q)/c.q*100;
-  const sameFlow=c.vh===pa.vh&&c.vc===pa.vc;
-  entries.push({ok:null,label:'향류 · 병류 결과 비교',detail:'향류 '+fmtQ(c.q)+' kW / 병류 '+fmtQ(pa.q)+' kW · 병류의 상대 차이 '+(ratio>=0?'+':'')+round(ratio,1)+'% (향류 기준)',hint:verificationHint('현재 실험 결과만으로 흐름 방향의 영향을 비교할 수 있을까요?',[
-   sameFlow?'두 흐름의 유량은 같습니다. 입구 온도와 정상상태 조건도 비교해 보세요.':'두 흐름의 유량이 다릅니다. 흐름 방향 이외의 변수를 어떻게 구분할 수 있을까요?',
-   '온도차, 전열면적, 전열량이 총괄전열계수에 어떤 영향을 주는지 계산 결과를 비교하세요.',
-   '추가 실험 데이터 또는 시뮬레이터를 활용해 어떤 조건을 통제하면 가설을 확인할 수 있을까요?'
-  ])});
- }
- const detail=r=>r.hint?'<details class="verify-hint"><summary>검토할 항목 보기</summary><div class="verify-prompt"><p class="verify-question">'+esc(r.hint.question)+'</p><ul>'+r.hint.items.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></div></details>':'';
- E('workspace').innerHTML=header('결과 검증')+groupTabs()+'<div class="verification-list">'+entries.map(r=>'<div class="check-row"><span class="check-status '+(r.ok===true?'good':r.ok===false?'warning':'muted')+'">'+(r.ok===true?'입력 정상':r.ok===false?'확인 필요':'검토 대상')+'</span><div class="check-body"><strong>'+esc(r.label)+'</strong><p class="muted">'+esc(r.detail)+'</p>'+detail(r)+'</div></div>').join('')+'</div><p class="notice">허용오차는 실험 지침에 따릅니다. 검토 항목은 데이터 기반 규칙으로 제시되는 탐구 질문이며, 원인이나 결론을 자동으로 확정하지 않습니다.</p>';
+ checkPage(rows,heatIssues(group));
 }
 function renderTheory(){
  const list=[
@@ -295,20 +294,32 @@ function rawCSV(){const rows=[['그룹','흐름','회차','온수 유량 (L/min)
 function resultsCSV(){const rows=[['그룹','흐름',...cols.map(c=>c[1]+' ('+c[2]+')'),'상태']];project.groups.forEach(g=>Object.keys(MW).forEach(k=>{let r=result(k,g);rows.push([g.name,MW[k],...cols.map(([key,_,u,fmt])=>r.ok?fmt(r[key]):'—'),r.ok?'계산 가능':r.reason])}));exportFile(safeName(project.name)+'_results.csv',csv(rows),'text/csv;charset=utf-8')}
 function formulaText(){const own=MODULES[project.module].formulaText;if(own)return own();returnproject.name+' / '+activeGroup().name+'\n대입값과 결과는 표시용 반올림(≈)을 적용하며 내부 계산은 원정밀도를 유지합니다.\n\n'+Object.keys(MW).map(k=>MW[k]+'\n'+formulaLines(k,result(k)).join('\n')).join('\n\n')}
 async function copyFormula(){const t=formulaText();try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(t);else{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();if(!ok)throw Error()}notify('계산식을 복사했습니다.')}catch(e){exportFile(safeName(project.name)+'_formulas.txt',t);notify('복사를 사용할 수 없어 TXT로 저장했습니다.')}}
+/* Every table on screen as tab-separated text, ready to paste into a spreadsheet or document. */
+async function copyTables(){
+ const t=[...document.querySelectorAll('#workspace table')].map(tb=>[...tb.rows].map(r=>[...r.cells].filter(c=>!c.classList.contains('row-del')).map(c=>(c.querySelector('input,select')?.value??c.innerText).replace(/\s+/g,' ').trim()).join('\t')).join('\n')).join('\n\n');
+ if(!t){notify('복사할 표가 없습니다.');return}
+ try{await navigator.clipboard.writeText(t);notify('표를 복사했습니다.')}catch(e){exportFile(safeName(project.name)+'_tables.tsv',t);notify('복사를 사용할 수 없어 파일로 저장했습니다.')}
+}
 function graphExport(png){if(!activePlot){notify('내보낼 그래프가 없습니다.');return}const svg=activePlot.replace('viewBox="0 0 660 330"','width="660" height="330" viewBox="0 0 660 330"').replace('<rect','<style>text{font-family:Arial,sans-serif;font-size:12px;fill:#202124}.axis-title{font-size:13px}</style><rect');const blob=new Blob([svg],{type:'image/svg+xml;charset=utf-8'});let name=safeName(project.name)+'_graph';if(!png){exportFile(name+'.svg',blob);return}let url=URL.createObjectURL(blob),img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=1320;c.height=660;let ctx=c.getContext('2d');ctx.scale(2,2);ctx.fillStyle='#fff';ctx.fillRect(0,0,660,330);ctx.drawImage(img,0,0);c.toBlob(b=>{if(b)exportFile(name+'.png',b,'image/png');else notify('PNG 생성에 실패했습니다.');URL.revokeObjectURL(url)},'image/png')};img.onerror=()=>{URL.revokeObjectURL(url);notify('PNG 생성에 실패했습니다. SVG로 저장하세요.')};img.src=url}
-function askGroup(){showDialog('<h2>비교 데이터 추가</h2><label for="group-name">그룹 이름</label><input id="group-name" class="text" value="'+esc('비교 조 '+project.groups.length)+'" maxlength="60"><div class="actions">'+action('취소','close','quiet')+action('추가','create-group','primary')+'</div>');E('group-name').focus();E('group-name').select()}
-function loadExample(){if(!confirm('선택 그룹의 측정값을 보고서 예시 데이터로 교체할까요?'))return;let g=activeGroup();g.modes.counter={hot:'4',cold:'6',rows:[['60','53','30','26'],['60','53','30','26'],['61','53','30','26']]};g.modes.parallel={hot:'4',cold:'6',rows:[['60','53','30','25'],['60','53','30','25'],['61','53','31','25']]};if(!g.name.includes('(예시)'))g.name+=' (예시)';simState=null;save();render()}
+function askGroup(){showDialog('<h2>비교 데이터 추가</h2><label for="group-name">그룹 이름</label><input id="group-name" class="text" value="'+esc('데이터 '+(project.groups.length+1))+'" maxlength="60"><div class="actions">'+action('취소','close','quiet')+action('추가','create-group','primary')+'</div>');E('group-name').focus();E('group-name').select()}
+function loadExample(){
+ const p=specValues(project.spec)||specValues(DEFAULTS);
+ const make=key=>{const o={hi:60,ci:25,vh:4,vc:6,U:900},r=predict(o,key,p),row=[o.hi,r.ho,r.co,o.ci].map(v=>v.toFixed(1));return {hot:String(o.vh),cold:String(o.vc),rows:[0,1,2].map(()=>row.slice())}};
+ const g=blankGroup('모의 데이터');g.modes={counter:make('counter'),parallel:make('parallel')};simState=null;
+ addSimulated([g],q=>Object.values(q.modes).every(m=>m.hot===''&&m.cold===''&&m.rows.every(r=>r.every(v=>v===''))));
+}
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action;
  const own=project&&MODULES[project.module].actions?.[a];if(own){own(b);return}
  switch(a){
-  case 'new':newProject();break;case 'choose':chooseModule(b.dataset.module);break;case 'choose-back':E('dialog').close();newProject();break;case 'close':E('dialog').close();break;case 'create':createProject();break;case 'open':openProject(b.dataset.id);break;case 'home':home();break;case 'backup':backup();break;case 'delete-id':{let p=projects.find(p=>p.id===b.dataset.id);if(p)showDialog('<h2>실험 삭제</h2><p>'+esc(p.name)+' ('+esc(p.updated.slice(0,10))+')</p><p class="muted">삭제하면 되돌릴 수 없습니다. 필요하면 먼저 백업하세요.</p><div class="actions">'+action('취소','close','quiet')+action('삭제','confirm-delete','primary','data-id="'+esc(p.id)+'"')+'</div>');break}case 'confirm-delete':projects=projects.filter(p=>p.id!==b.dataset.id);E('dialog').close();save();render();break;case 'backup-id':{let p=projects.find(p=>p.id===b.dataset.id);if(p)exportFile(safeName(p.name)+'.lapmate.json',JSON.stringify(p,null,2),'application/json');break}
+  case 'new':newProject();break;case 'choose':chooseModule(b.dataset.module);break;case 'choose-back':E('dialog').close();newProject();break;case 'close':E('dialog').close();break;case 'create':createProject();break;case 'open':openProject(b.dataset.id);break;case 'home':home();break;case 'backup':backup();break;case 'delete-id':{let p=projects.find(p=>p.id===b.dataset.id);if(p)showDialog('<h2>실험 삭제</h2><p>'+esc(p.name)+' ('+esc(p.updated.slice(0,10))+')</p><p class="muted">삭제하면 되돌릴 수 없습니다. 필요하면 먼저 백업하세요.</p><div class="actions">'+action('취소','close','quiet')+action('삭제','confirm-delete','primary','data-id="'+esc(p.id)+'"')+'</div>');break}case 'confirm-delete':projects=projects.filter(p=>p.id!==b.dataset.id);E('dialog').close();save();render();break;case 'backup-id':{let p=projects.find(p=>p.id===b.dataset.id);if(p)exportFile(backupName(p),JSON.stringify(p,null,2),'application/json');break}
+  case 'copy-tables':copyTables();break;
   case 'import':E('import-file').click();break;case 'collapse':document.body.classList.toggle('collapsed');break;
   case 'page':page=b.dataset.page;if(page==='sim'){/* the simulator always opens on the first data tab and first choice */simState=null;groupIndex=0;simMode='counter';adSim.pick=0;adSim.model='langmuir'}render();window.scrollTo(0,0);break;
   case 'group':groupIndex=Number(b.dataset.index);simState=null;render();break;
   case 'add-group':askGroup();break;case 'create-group':{let name=E('group-name').value.trim();if(!name)return;project.groups.push(blankGroup(name));groupIndex=project.groups.length-1;E('dialog').close();simState=null;save();render();break}
   case 'delete-group':{const i=Number(b.dataset.index??groupIndex);if(project.groups.length>1&&project.groups[i]&&confirm('‘'+project.groups[i].name+'’ 데이터를 삭제할까요?')){project.groups.splice(i,1);if(i<=groupIndex)groupIndex=Math.max(0,groupIndex-1);simState=null;save();render()}}break;
-  case 'sample':loadExample();break;case 'clear':if(confirm('선택 그룹 측정값을 비울까요? 장치 규격은 유지합니다.')){activeGroup().modes={counter:blankMode(),parallel:blankMode()};activeGroup().name=activeGroup().name.replace(' (예시)','');save();render()}break;
+  case 'sample':loadExample();break;case 'clear':if(confirm('선택 그룹 측정값을 비울까요? 장치 규격은 유지합니다.')){activeGroup().modes={counter:blankMode(),parallel:blankMode()};activeGroup().name=activeGroup().name.startsWith('모의')?'데이터 '+(groupIndex+1):activeGroup().name.replace(' (예시)','');save();render()}break;
   case 'add-row':{let mode=b.dataset.mode,m=activeGroup().modes[mode];if(m.rows.length>=200){notify('회차는 최대 200개까지 지원합니다.');break}m.rows.push(['','','','']);save();render();document.querySelector('[data-mode="'+mode+'"][data-row="'+(m.rows.length-1)+'"][data-col="0"]').focus();break}
   case 'remove-row':{let m=activeGroup().modes[b.dataset.mode];if(m.rows.length>1&&confirm('마지막 회차를 삭제할까요?')){m.rows.pop();save();render()}break}
   case 'copy-formulas':copyFormula();break;case 'formula-txt':exportFile(safeName(project.name)+'_formulas.txt',formulaText());break;case 'raw-csv':rawCSV();break;case 'results-csv':resultsCSV();break;
@@ -329,6 +340,12 @@ document.addEventListener('change',e=>{
  if(t.id==='profile-mode'){profileMode=t.value;graphContent()}
  if(t.id==='xmetric'){xMetric=t.value;graphContent()}if(t.id==='ymetric'){yMetric=t.value;graphContent()}if(t.id==='filter'){flowFilter=t.value;graphContent()}
  if(['chart-mode','profile-mode','xmetric','ymetric','filter'].includes(t.id))save()
+});
+document.addEventListener('change',e=>{
+ const id=e.target.dataset?.pick;if(id===undefined||!project)return;
+ if(e.target.checked)hiddenData.delete(id);else hiddenData.add(id);
+ if(project.groups.every(g=>hiddenData.has(g.id))){hiddenData.delete(id);e.target.checked=true;return}
+ render();
 });
 document.addEventListener('focusin',e=>{if(e.target.matches('input[type=number]'))e.target.select()});
 document.addEventListener('pointerup',e=>{if(e.target.matches('input[type=number]')&&document.activeElement===e.target){/* Preserve select-on-focus for mouse click. */if(e.target.dataset.fresh!=='1'){e.preventDefault();e.target.select();e.target.dataset.fresh='1'}}});

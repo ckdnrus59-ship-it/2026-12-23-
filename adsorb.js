@@ -3,7 +3,6 @@
 const AD_DEFAULTS={ca:'0.5',vt:'50',va:'10',M:'60.05',oxN:'0.1',oxV:'10',trials:['',''],significant:3};
 const AD_SPEC=[['ca','아세트산 원액 농도','mol/L'],['vt','플라스크 총 부피','mL'],['va','적정에 쓴 거른 용액','mL'],['M','아세트산 분자량','g/mol'],['oxN','옥살산 농도','N'],['oxV','옥살산 부피','mL']];
 const AD_ACID=[50,40,30,20,10,5]; // manual: mL of 0.5 N acetic acid in flasks 1~6
-const AD_SAMPLES=[['실온','22',[18.8,14.6,10.4,5.0,1.7,0.2]],['35 ℃','35',[20.2,15.2,11,6.2,1.9,0.3]]];
 const AD_MAX_TRIALS=20;
 let adChart='freundlich',adSim={};
 const adRows=()=>AD_ACID.map(va=>({va:String(va),m:'',v:''}));
@@ -55,6 +54,32 @@ function adCalc(g,spec){
   langmuir:l&&l.slope!==0&&l.icpt!==0?{...l,a:1/l.slope,b:l.slope/l.icpt}:null};
 }
 const adNow=(g=activeGroup())=>adCalc(g,project.spec);
+/* Why a flask is left out of the isotherm fit: [column, reason]. */
+function adReason(o){
+ const vt=N(project.spec.vt);
+ if(o.ok)return null;
+ if(!valid(o.va))return ['va','아세트산 부피 미입력'];
+ if(o.va<0||o.va>vt)return ['va','아세트산 부피가 0~'+vt+' mL를 벗어남'];
+ if(o.v<0)return ['v','NaOH 소비량이 음수'];
+ if(o.m<=0)return ['m','활성탄 질량은 0보다 커야 함'];
+ if(!valid(o.v))return ['v','NaOH 소비량 미입력'];
+ if(!valid(o.m))return ['m','활성탄 질량 미입력'];
+ if(!valid(o.c))return ['v','NaOH 표준화 값 필요'];
+ if(!(o.c>0))return ['v','평형 농도가 0'];
+ if(!(o.c<o.c0))return ['v','평형 농도가 초기 농도 이상 (흡착량이 0 이하)'];
+ return ['va','실험 조건 값 확인'];
+}
+/* Blank cells are not input errors. */
+function adIssues(g){
+ const r=adNow(g),out=[];
+ g.rows.forEach((row,i)=>{const why=adReason(r.rows[i]);if(!why||/미입력|표준화/.test(why[1])||row.m===''&&row.v===''&&why[0]!=='va')return;
+  out.push(['[data-arow="'+i+'"][data-akey="'+why[0]+'"]',(i+1)+'번: '+why[1]])});
+ return out;
+}
+function adUsage(g){
+ const r=adNow(g),used=r.rows.filter(o=>o.ok).length,out=r.rows.map((o,i)=>o.ok?null:(i+1)+'번 '+adReason(o)[1]).filter(Boolean);
+ return '전체 '+r.rows.length+'개 · 회귀분석 사용 '+used+'개 · 제외 '+out.length+'개'+(out.length?' ('+out.join(', ')+')':'')+(used<3?' · 3개 미만이라 등온식 결과를 보류합니다.':'');
+}
 /* Four decimals, as in the manual's tables. */
 const adNum=(x,d=4)=>valid(x)?x.toFixed(d):'—';
 const adTemp=g=>g.temp&&!g.name.includes(g.temp+' ℃')?' ('+esc(g.temp)+' ℃)':'';
@@ -64,22 +89,23 @@ const adSheet=(head,rows)=>'<div class="data-wrap"><table class="data-table ad-t
 function adData(){
  const g=activeGroup(),p=project.spec;
  const cell=(r,i,k,label)=>'<td><input class="cell" type="number" step="any" data-arow="'+i+'" data-akey="'+k+'" value="'+val(r[k])+'" aria-label="'+(i+1)+'번 '+label+'"></td>';
- E('workspace').innerHTML=header('실험 데이터',action('예시 데이터 불러오기','sample')+action('비우기','clear','quiet'))+
+ E('workspace').innerHTML=header('실험 데이터',action('모의 데이터 불러오기','sample')+action('비우기','clear','quiet'))+
  '<h2 class="lin-title">NaOH 표준화</h2><div class="flow-set ad-naoh">'+p.trials.map((v,i)=>'<span class="trial"><label class="field">'+(i+1)+'회 소비량 <input class="number" type="number" step="any" data-atrial="'+i+'" value="'+val(v)+'"> <span class="unit">mL</span></label><button type="button" data-action="del-trial" data-trial="'+i+'" title="'+(i+1)+'회 삭제" aria-label="'+(i+1)+'회 삭제" '+(p.trials.length<=1?'disabled':'')+'>×</button></span>').join('')+'<button class="quiet" data-action="add-trial" '+(p.trials.length>=AD_MAX_TRIALS?'disabled':'')+'>+ 적정 추가</button></div>'+
  '<details class="spec"><summary>실험 조건 · 시약</summary><div class="field-grid">'+AD_SPEC.map(([k,l,u])=>field(l,k,p[k],u,'aspec')).join('')+'</div><div class="field-grid"><label>상수 표시 <select data-display="significant">'+option('유효숫자 3자리',3,p.significant)+option('유효숫자 2자리',2,p.significant)+'</select></label></div></details>'+
  groupTabs()+'<div class="section-heading"><h2>'+esc(g.name)+'</h2>'+'</div>'+
  '<div class="flow-set"><label class="field">온도 <input class="number" type="number" step="any" data-atemp value="'+val(g.temp)+'"> <span class="unit">℃</span></label></div>'+
- '<div class="data-wrap"><table class="data-table ad-table"><thead><tr><th>번호</th><th>아세트산<span>mL</span></th><th>증류수<span>mL · 자동</span></th><th>초기 농도<span>mol/L · 자동</span></th><th>NaOH 소비량<span>mL</span></th><th>활성탄 질량<span>g</span></th><th class="row-del"></th></tr></thead><tbody>'+g.rows.map((r,i)=>'<tr><td>'+(i+1)+'</td>'+cell(r,i,'va','아세트산')+'<td class="auto" id="ad-water-'+i+'">—</td><td class="auto" id="ad-c0-'+i+'">—</td>'+cell(r,i,'v','NaOH 소비량')+cell(r,i,'m','활성탄 질량')+rowDelete(i,g.rows.length)+'</tr>').join('')+'</tbody></table></div>'+
- '<div class="input-foot"><button class="quiet" data-action="add-row">+ 용액 추가</button></div>'+
- '<div class="input-foot"><span class="note" id="ad-status"></span>'+action('결과 산출','page','primary','data-page="calc"')+'</div>';
+ '<div class="data-wrap"><table class="data-table ad-table"><thead><tr><th>번호</th><th>아세트산<span>mL</span></th><th>NaOH 소비량<span>mL</span></th><th>활성탄 질량<span>g</span></th><th>증류수<span>mL · 계산</span></th><th>초기 농도<span>mol/L · 계산</span></th></tr></thead><tbody>'+g.rows.map((r,i)=>'<tr><td>'+(i+1)+'</td>'+cell(r,i,'va','아세트산')+cell(r,i,'v','NaOH 소비량')+cell(r,i,'m','활성탄 질량')+'<td class="auto" id="ad-water-'+i+'">—</td><td class="auto" id="ad-c0-'+i+'">—</td>'+'</tr>').join('')+'</tbody></table></div>'+
+ '<div class="input-foot row-tools"><button class="quiet" data-action="add-row">+ 용액 추가</button><button class="quiet" data-action="pop-row" '+(g.rows.length<=1?'disabled':'')+'>− 용액 삭제</button></div>'+
+ '<div id="input-issues"></div><div class="input-foot"><span class="note" id="ad-status"></span>'+action('결과 산출','page','primary','data-page="calc"')+'</div>';
  adUpdate();
 }
 function adUpdate(){
  const r=adNow();
  r.rows.forEach((o,i)=>{if(E('ad-water-'+i))E('ad-water-'+i).textContent=valid(o.water)?Number(o.water.toFixed(2)):'—';if(E('ad-c0-'+i))E('ad-c0-'+i).textContent=adNum(o.c0,3)});
  const n=r.rows.filter(o=>o.ok).length;
- E('ad-status').innerHTML=n>=3?'<span class="good">'+n+'개 용액 계산 가능</span>':'NaOH 표준화 적정값과, 용액 3개 이상의 NaOH 소비량·활성탄 질량이 필요합니다.';
+ E('ad-status').innerHTML=n>=3?'':'NaOH 표준화 적정값과, 용액 3개 이상의 NaOH 소비량·활성탄 질량이 필요합니다.';
  document.querySelectorAll('[data-arow]').forEach(el=>el.setAttribute('aria-invalid',String(el.value!==''&&!(N(el.value)>=0))));
+ showIssues(adIssues(activeGroup()));
 }
 const AD_HEAD1=[['번호'],['초기 농도','mol/L'],['NaOH 소비','mL'],['평형 농도 c','mol/L'],['흡착 농도','mol/L'],['흡착 무게 x','g'],['x/m','g/g']];
 const AD_HEAD2=[['번호'],['m','g'],['c','mol/L'],['x','g'],['x/m','g/g'],['mc/x','mol/L'],['log(x/m)'],['log c']];
@@ -105,9 +131,9 @@ function adFormulas(g){
 }
 function adCalcPage(){
  const g=activeGroup(),r=adNow(),p=r.naoh;
- E('workspace').innerHTML=header('결과 산출',action('계산식 복사','copy-formulas')+action('결과표 CSV','results-csv'))+
+ E('workspace').innerHTML=header('결과 산출',action('표 복사','copy-tables')+action('계산식 복사','copy-formulas')+action('결과표 CSV','results-csv'))+
  '<h2 class="lin-title">NaOH 표준화</h2><div class="section">'+adSheet([...p.t.map((_,i)=>[(i+1)+'회','mL']),['평균','mL'],['NaOH 농도','M']],[[...p.t.map(v=>valid(v)?v:'—'),adNum(p.mean,2),adNum(p.c)]])+'</div>'+
- groupTabs()+'<h2 class="lin-title">평형 농도와 흡착량 · '+esc(g.name)+adTemp(g)+'</h2><div class="section">'+adSheet(AD_HEAD1,adTable1(r))+'</div>'+
+ groupTabs()+'<h2 class="lin-title">평형 농도와 흡착량 · '+esc(g.name)+adTemp(g)+'</h2><div class="section">'+adSheet(AD_HEAD1,adTable1(r))+'<p class="note">'+esc(adUsage(g))+'</p></div>'+
  '<h2 class="lin-title">등온식 좌표</h2><div class="section">'+adSheet(AD_HEAD2,adTable2(r))+'</div>'+
  '<h2 class="lin-title">온도에 따른 흡착 상수</h2><div class="section">'+adConstants()+'</div>'+
  '<h2 class="lin-title">계산 과정</h2><details class="formula-details"><summary><strong>'+esc(g.name)+'</strong></summary><div class="theory-body">'+adFormulas(g).map(t=>'<div class="formula-line">'+adSub(esc(t))+'</div>').join('')+'</div></details>';
@@ -116,6 +142,7 @@ const AD_STYLE=[['#202124','circle'],['#CF5C28','triangle'],['#0057FF','circle']
 function adPlot(kind){
  const series=[],fr=kind==='freundlich';
  project.groups.forEach((g,i)=>{
+  if(!shownGroups().includes(g))return;
   const r=adNow(g),[color,shape]=AD_STYLE[i%4],fit=r[kind];
   const pts=r.rows.map((o,j)=>({x:fr?o.lc:o.c,y:fr?o.lx:o.mcx,label:g.name+' '+(j+1)+'번'})).filter((_,j)=>r.rows[j].ok);
   series.push({label:g.name+' 실험',color,shape,points:pts});
@@ -124,37 +151,32 @@ function adPlot(kind){
  return drawChart({series,xLabel:fr?'log c':'c (mol/L)',yLabel:fr?'log(x/m)':'mc/x (mol/L)'});
 }
 function adGraphPage(){
- E('workspace').innerHTML=header('데이터 분석',action('PNG 저장','graph-png')+action('SVG 저장','graph-svg'))+'<div class="chart-controls"><label for="ad-chart">그래프</label><select id="ad-chart">'+option('Freundlich','freundlich',adChart)+option('Langmuir','langmuir',adChart)+'</select></div><div id="graph-content"></div>';
+ E('workspace').innerHTML=header('데이터 분석',action('PNG 저장','graph-png')+action('SVG 저장','graph-svg'))+'<div class="chart-controls"><label for="ad-chart">그래프</label><select id="ad-chart">'+option('Freundlich','freundlich',adChart)+option('Langmuir','langmuir',adChart)+'</select></div>'+dataPicker()+'<div id="graph-content"></div>';
  adGraph();
 }
 /* x/m at the same flask number, for the temperature comparison. */
 function adCompare(){
- const all=project.groups.map(g=>adNow(g));
- const n=Math.max(...project.groups.map(g=>g.rows.length));
- return adSheet([['번호'],...project.groups.map(g=>[esc(g.name),'x/m (g/g)'])],Array.from({length:n},(_,i)=>[i+1,...all.map(r=>adNum(r.rows[i]?.xm))]));
+ const all=shownGroups().map(g=>adNow(g));
+ const n=Math.max(...shownGroups().map(g=>g.rows.length));
+ return adSheet([['번호'],...shownGroups().map(g=>[esc(g.name),'x/m (g/g)'])],Array.from({length:n},(_,i)=>[i+1,...all.map(r=>adNum(r.rows[i]?.xm))]));
+}
+function adModelTable(fr){
+ const r=adNow(),f=fr?r.freundlich:r.langmuir;
+ return adSheet([['번호'],['c','mol/L'],['x/m 실험','g/g'],['x/m 모델','g/g']],r.rows.map((o,i)=>[i+1,adNum(o.c),adNum(o.xm),adNum(o.ok&&f?(fr?f.k*o.c**f.n_:f.a*f.b*o.c/(1+f.b*o.c)):NaN)]));
 }
 function adGraph(){
  const fr=adChart==='freundlich';
  E('graph-content').innerHTML='<figure class="lin-figure">'+adPlot(adChart)+'<figcaption class="note">점은 실험값, 실선은 모델(최소제곱 직선)입니다. '+(fr?'기울기 = n, 절편 = log k':'기울기 = 1/a, 절편 = 1/(ab)')+'</figcaption></figure>'+
- '<h2 class="lin-title">흡착 상수</h2><div class="section">'+adConstants()+'</div><h2 class="lin-title">온도에 따른 흡착 정도</h2>'+adCompare();
+ '<h2 class="lin-title">실험값과 모델값 · '+esc(activeGroup().name)+'</h2><div class="section">'+adModelTable(fr)+'</div><h2 class="lin-title">흡착 상수</h2><div class="section">'+adConstants()+'</div><h2 class="lin-title">온도에 따른 흡착 정도</h2>'+adCompare();
 }
 function adVerifyPage(){
- const g=activeGroup(),r=adNow(),entries=[];
- const add=(state,label,detail,question,items)=>entries.push({state,label,detail,question,items});
- const {t,c}=r.naoh;
- if(!valid(c))add(false,'NaOH 표준화','모든 회차의 소비량 입력 필요');
- else{const gap=Math.max(...t)-Math.min(...t);add(t.length<2||gap>0.1?null:true,'NaOH 표준화','농도 '+adNum(c)+' M · '+(t.length<2?'1회 측정':t.length+'회 중 최대 차이 '+adNum(gap,2)+' mL'),t.length<2?'한 번의 적정만으로 값을 믿을 수 있을까요?':gap>0.1?'적정 사이의 차이가 농도에 얼마나 영향을 줄까요?':null,['종말점 색을 같은 기준으로 판단했나요?','뷰렛 눈금을 읽는 위치가 같았나요?'])}
- const bad=r.rows.map((o,i)=>valid(o.c)&&!(o.x>0&&o.c>0)?i+1:0).filter(Boolean),n=r.rows.filter(o=>o.ok).length;
- add(!bad.length&&n>=3,'흡착량 계산',bad.length?bad.join(', ')+'번: 평형 농도가 0이거나 초기 농도 이상':n+'개 용액 계산 가능',bad.length?'흡착 후 농도가 흡착 전보다 높을 수 있을까요?':null,['적정 소비량과 NaOH 농도를 다시 확인하세요.','용액을 섞은 부피가 기록과 같나요?']);
- const up=r.rows.filter(o=>o.ok).sort((a,b)=>a.c-b.c),drop=up.filter((o,i)=>i&&o.xm<up[i-1].xm).map(o=>r.rows.indexOf(o)+1);
- if(up.length>1)add(drop.length?null:true,'농도에 따른 흡착량',drop.length?'농도가 더 높은데 x/m이 줄어든 용액: '+drop.join(', ')+'번':'평형 농도가 높을수록 x/m 증가',drop.length?'이 점은 등온선에서 왜 벗어났을까요?':null,['평형에 도달할 만큼 기다렸나요?','거른 용액을 옮길 때 활성탄이 섞이지 않았나요?','그 용액의 활성탄 무게가 같았나요?']);
- const l=r.langmuir;
- if(l&&!(l.a>0&&l.b>0))add(false,'Langmuir 상수','a 또는 b가 음수','Langmuir 가정이 이 데이터에 맞는다고 볼 수 있을까요?',['절편이 0에 가까우면 b가 크게 흔들립니다. 낮은 농도의 점을 확인하세요.']);
- const o=project.groups.find(q=>q.id!==g.id&&valid(N(q.temp))&&N(q.temp)!==N(g.temp));
- if(o&&valid(N(g.temp))){const s=adNow(o),pair=r.rows.map((q,i)=>[q,s.rows[i]]).filter(([a,b])=>a.ok&&b?.ok);
-  if(pair.length){const [hi,lo]=N(g.temp)>N(o.temp)?[0,1]:[1,0],more=pair.filter(q=>q[hi].xm>q[lo].xm).length;add(null,'온도 영향',pair.length+'개 용액 중 '+more+'개에서 높은 온도의 x/m이 더 큼','흡착이 발열 과정이라면 온도가 오를 때 흡착량은 어떻게 변해야 할까요?',['항온 상태가 거름과 적정까지 유지되었나요?','두 온도 조건의 다른 변수는 같았나요?'])}}
- const state=s=>s===true?['good','입력 정상']:s===false?['warning','확인 필요']:['muted','검토 대상'];
- E('workspace').innerHTML=header('결과 검증')+groupTabs()+'<div class="verification-list">'+entries.map(e=>'<div class="check-row"><span class="check-status '+state(e.state)[0]+'">'+state(e.state)[1]+'</span><div class="check-body"><strong>'+esc(e.label)+'</strong><p class="muted">'+esc(e.detail)+'</p>'+(e.question?'<details class="verify-hint"><summary>검토할 항목 보기</summary><div class="verify-prompt"><p class="verify-question">'+esc(e.question)+'</p><ul>'+e.items.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></div></details>':'')+'</div></div>').join('')+'</div><p class="notice">검토 항목은 데이터 기반 규칙으로 제시되는 탐구 질문이며, 원인이나 결론을 자동으로 확정하지 않습니다.</p>';
+ const g=activeGroup(),r=adNow(),f=r.freundlich,l=r.langmuir,rows=[];
+ r.rows.forEach((o,i)=>{if(!o.ok)return;
+  if(f){const m=f.k*o.c**f.n_;rows.push([(i+1)+'번 x/m · Freundlich (g/g)',adNum(o.xm),adNum(m),relErr(o.xm,m),'x/m = k·cⁿ, 이 온도 실험의 회귀 상수'])}
+  if(l){const m=l.a*l.b*o.c/(1+l.b*o.c);rows.push([(i+1)+'번 x/m · Langmuir (g/g)',adNum(o.xm),adNum(m),relErr(o.xm,m),'x/m = abc/(1+bc), 이 온도 실험의 회귀 상수'])}
+ });
+ checkPage(rows,adIssues(g));
+ E('workspace').insertAdjacentHTML('beforeend','<p class="note">'+esc(adUsage(g))+'</p>');
 }
 function adExportPage(){E('workspace').innerHTML=header('내보내기')+'<div class="export-list">'+[['원자료','전체 온도 조건의 입력값','CSV 다운로드','raw-csv'],['계산 결과표','매뉴얼 결과표와 흡착 상수','CSV 다운로드','results-csv'],['계산 과정','선택 조건의 계산식 및 대입 과정','텍스트 복사','copy-formulas'],['계산 과정','선택 조건의 계산식 및 대입 과정','TXT 다운로드','formula-txt'],['그래프','Freundlich · Langmuir 그래프','데이터 분석','page'],['프로젝트','프로젝트 전체 데이터 백업','JSON 백업','backup']].map(([t,n,b,a])=>'<div class="export-row"><div><strong>'+t+'</strong><p class="note">'+n+'</p></div>'+action(b,a,'',a==='page'?'data-page="graph"':'')+'</div>').join('')+'</div>'}
 function adTheoryPage(){
@@ -246,11 +268,15 @@ function adResultsCSV(){
  project.groups.forEach(g=>{const r=adNow(g),f=r.freundlich,l=r.langmuir;rows.push([g.name,adNum(f?.n_),adNum(f?.k),adNum(f?.r2),adNum(l?.a),adNum(l?.b,2),adNum(l?.r2)])});
  exportFile(safeName(project.name)+'_results.csv',csv(rows),'text/csv;charset=utf-8');
 }
+/* Flasks that follow a Langmuir isotherm, titrated with the NaOH strength currently entered. */
 function adSample(){
- if(!confirm('실온(22 ℃)과 35 ℃ 예시 데이터로 모든 온도 조건과 NaOH 값을 교체할까요?'))return;
- project.spec.trials=['4.9','4.7'];
- project.groups=AD_SAMPLES.map(([name,temp,v])=>({...adGroup(name+' (예시)',temp),rows:adRows().map((r,i)=>({...r,m:'1',v:String(v[i])}))}));
- groupIndex=0;save();render();
+ if(!valid(adNaOH(project.spec).c))project.spec.trials=['4.8','4.8'];
+ const p=project.spec,naoh=adNaOH(p).c,ca=N(p.ca),vt=N(p.vt),al=N(p.va),M=N(p.M);
+ const groups=[['모의 데이터 (22 ℃)','22',.35],['모의 데이터 (35 ℃)','35',.3]].map(([name,temp,a])=>({...adGroup(name,temp),rows:adRows().map(r=>{
+  const c0=ca*N(r.va)/vt,m=1,b=10;let lo=0,hi=c0;
+  for(let i=0;i<60;i++){const c=(lo+hi)/2;if((c0-c)*vt/1000*M>m*a*b*c/(1+b*c))lo=c;else hi=c}
+  return {...r,m:String(m),v:(lo*al/naoh).toFixed(2)}})}));
+ addSimulated(groups,g=>g.rows.every(r=>r.m===''&&r.v===''));
 }
 const ADSORB={
  name:'활성탄에 의한 아세트산 흡착',category:'물질전달',example:'예: 6주차 흡착',
@@ -261,9 +287,9 @@ const ADSORB={
  actions:{
   'create-group':()=>{const name=E('group-name').value.trim();if(!name)return;project.groups.push(adGroup(name));groupIndex=project.groups.length-1;E('dialog').close();save();render()},
   sample:adSample,
-  clear:()=>{if(!confirm('선택 조건의 측정값을 비울까요?'))return;const g=activeGroup();g.rows=adRows();g.name=g.name.replace(' (예시)','');save();render()},
+  clear:()=>{if(!confirm('선택 조건의 측정값을 비울까요?'))return;const g=activeGroup();g.rows=adRows();g.name=g.name.startsWith('모의')?(g.temp==='22'?'실온':g.temp?g.temp+' ℃':'데이터 '+(groupIndex+1)):g.name.replace(' (예시)','');save();render()},
   'add-row':()=>{const g=activeGroup();if(g.rows.length>=200){notify('용액은 최대 200개까지 지원합니다.');return}g.rows.push({va:'',m:'',v:''});save();render();document.querySelector('[data-arow="'+(g.rows.length-1)+'"][data-akey="va"]').focus()},
-  'del-row':b=>{const g=activeGroup(),i=Number(b.dataset.row);if(g.rows.length>1&&confirm((i+1)+'번 용액을 삭제할까요?')){g.rows.splice(i,1);adSim={};save();render()}},
+  'pop-row':()=>{const g=activeGroup();if(g.rows.length>1&&confirm(g.rows.length+'번 용액을 삭제할까요?')){g.rows.pop();adSim={};save();render()}},
   'add-trial':()=>{const t=project.spec.trials;if(t.length>=AD_MAX_TRIALS)return;t.push('');save();render();document.querySelector('[data-atrial="'+(t.length-1)+'"]').focus()},
   'del-trial':b=>{const t=project.spec.trials,i=Number(b.dataset.trial);if(t.length>1&&(t[i]===''||confirm((i+1)+'회 적정값을 삭제할까요?'))){t.splice(i,1);save();render()}},
   'sim-reset':()=>{adSim={};adSimPage()},
